@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>컴퓨터네트워크 13주차 1차시 — IP 주소 · 서브넷 마스크 · 클래스형 주소 · CIDR · 서브넷 분할</title>
+<style>
+:root{
+  --surface-0:#f4f3ee; --surface-1:#faf9f5; --surface-2:#ffffff; --surface-3:#f0eee7;
+  --text-primary:#1f1e1d; --text-secondary:#56544f; --text-muted:#8a877f;
+  --border:rgba(31,30,29,.12); --border-strong:rgba(31,30,29,.24);
+  --accent:#185FA5; --accent-soft:#E6F1FB; --accent-line:#4a8dcf;
+  --amber:#9a6a00; --amber-bg:#fdf5e3; --amber-border:#e8c766; --amber-accent:#c98a00;
+  --blue:#1f5fa8; --blue-bg:#eaf2fb; --blue-border:#9cc2e8;
+  --rose:#b03a52; --rose-bg:#fcebee; --rose-border:#e8a6b3;
+  --green:#2f7d52; --green-bg:#e8f5ec; --green-border:#9fd2b2;
+  --mono:'SF Mono','Menlo','Consolas','Noto Sans KR',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-0:#1a1918; --surface-1:#222120; --surface-2:#2a2927; --surface-3:#323230;
+    --text-primary:#ece9e1; --text-secondary:#b4b2a9; --text-muted:#86847c;
+    --border:rgba(255,255,255,.11); --border-strong:rgba(255,255,255,.22);
+    --accent:#85B7EB; --accent-soft:#0c2b4d; --accent-line:#3f7cb8;
+    --amber:#f0c66b; --amber-bg:#352a12; --amber-border:#6b5520; --amber-accent:#f0c66b;
+    --blue:#8fbdf0; --blue-bg:#122942; --blue-border:#2d4e74;
+    --rose:#eca3b2; --rose-bg:#3a1f26; --rose-border:#6e3c47;
+    --green:#8fd2a8; --green-bg:#15301f; --green-border:#2f5e40;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--surface-0);color:var(--text-primary);font-family:var(--sans);line-height:1.68;font-size:15px;-webkit-text-size-adjust:100%}
+.wrap{max-width:860px;margin:0 auto;padding:1.6rem 1.1rem 4rem}
+
+.src{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin:0 0 6px;letter-spacing:.01em}
+header h1{font-size:23px;font-weight:650;margin:0 0 6px;line-height:1.3;letter-spacing:-.01em}
+header .desc{font-size:13.5px;color:var(--text-secondary);margin:0 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:11.5px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-secondary)}
+.chip.k{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+
+.tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:4px;margin:18px 0 22px;padding:6px;background:var(--surface-1);border:1px solid var(--border);border-radius:14px;backdrop-filter:blur(8px)}
+.tab{flex:1 1 auto;min-width:fit-content;border:0;background:transparent;color:var(--text-secondary);font-family:inherit;font-size:12.8px;font-weight:550;padding:8px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.14s;display:flex;align-items:center;gap:6px;justify-content:center}
+.tab:hover{background:var(--surface-3);color:var(--text-primary)}
+.tab.active{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(24,95,165,.3)}
+.tab .tnum{font-family:var(--mono);font-size:11px;opacity:.65}
+.tab.active .tnum{opacity:.85}
+
+.panel{display:none;animation:fade .25s ease}
+.panel.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.phead{display:flex;align-items:flex-start;gap:12px;margin:0 0 16px}
+.phead .pn{flex:none;width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-family:var(--mono);font-size:15px}
+.phead h2{font-size:18.5px;margin:2px 0 2px;font-weight:650;line-height:1.3}
+.phead .pg{font-size:11.5px;color:var(--text-muted);font-family:var(--mono)}
+
+.card{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin:0 0 14px}
+.card h3{font-size:15px;margin:0 0 10px;font-weight:620;display:flex;align-items:center;gap:8px}
+.card p{margin:0 0 10px}.card p:last-child{margin-bottom:0}
+.card ul{margin:6px 0 10px;padding-left:2px;list-style:none}
+.card ul li{position:relative;padding-left:20px;margin:7px 0}
+.card ul li::before{content:"";position:absolute;left:4px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--accent-line)}
+.card ul li:last-child{margin-bottom:0}
+b,strong{color:var(--text-primary);font-weight:650}
+
+.card.imp{background:var(--amber-bg);border-color:var(--amber-border)}
+.card.imp h3{color:var(--amber)}
+.card.imp ul li::before{background:var(--amber-accent)}
+.star{flex:none;width:17px;height:17px;color:var(--amber-accent)}
+.badge-exam{font-size:10.5px;font-weight:700;font-family:var(--mono);color:#fff;background:var(--amber-accent);padding:2px 7px;border-radius:6px;margin-left:auto;letter-spacing:.03em}
+
+.card.note{background:var(--blue-bg);border-color:var(--blue-border)}
+.card.note h3{color:var(--blue)}
+.card.note ul li::before{background:var(--blue)}
+.note-tag{font-size:10.5px;font-weight:700;font-family:var(--mono);color:var(--blue);border:1px solid var(--blue-border);padding:1px 7px;border-radius:6px;margin-left:auto}
+
+/* per-card page tag */
+.cpg{display:inline-block;font-family:var(--mono);font-size:10.5px;color:var(--text-muted);background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:1px 8px;margin:0 0 9px}
+.card.imp .cpg,.card.note .cpg{background:transparent}
+
+.lead{font-size:15.5px;color:var(--text-primary);margin:0 0 12px}
+.muted{color:var(--text-secondary)}
+.tag{display:inline-block;font-size:11px;font-family:var(--mono);padding:1px 7px;border-radius:6px;background:var(--surface-3);border:1px solid var(--border);color:var(--text-secondary);white-space:nowrap}
+.tag.tcp{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.tag.udp{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-border)}
+.tag.icmp{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+.tag.rose{color:var(--rose);background:var(--rose-bg);border-color:var(--rose-border)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 2px}
+.mini{background:var(--surface-1);border:1px solid var(--border);border-radius:11px;padding:13px 14px}
+.mini .mt{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px}
+.mini .mv{font-size:14.5px;font-weight:600}
+.mini .ms{font-size:12.5px;color:var(--text-secondary);margin-top:3px}
+
+.formula{background:var(--surface-1);border:1px dashed var(--border-strong);border-radius:12px;padding:16px 18px;margin:10px 0;text-align:center;font-family:var(--mono);font-size:14px;overflow-x:auto}
+.formula .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 4px}
+.formula .frac .num{border-bottom:1.5px solid var(--text-secondary);padding:0 8px 2px}
+.formula .frac .den{padding:2px 8px 0}
+.formula .res{color:var(--accent);font-weight:700}
+.formula .step{display:block;margin:4px 0;color:var(--text-secondary);font-size:13px}
+
+.diag{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;margin:10px 0 4px;overflow-x:auto}
+.diag svg{display:block;width:100%;height:auto;min-width:480px}
+.cap{font-size:12px;color:var(--text-muted);text-align:center;margin-top:6px}
+text{font-family:var(--sans)}
+/* data table */
+.dtbl{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px;overflow:hidden;border-radius:10px}
+.dtbl th,.dtbl td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:middle}
+.dtbl th{background:var(--surface-3);font-weight:620;font-size:12.5px}
+.dtbl td.m,.dtbl th.m{font-family:var(--mono);font-size:12px;letter-spacing:-.02em}
+.dtbl td.c{text-align:center;font-family:var(--mono);font-weight:650}
+.if0{color:var(--accent)}.if1{color:var(--green)}.if2{color:var(--amber)}.if3{color:var(--rose)}
+
+/* bit strip */
+.bits{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;font-family:var(--mono);font-size:12.5px}
+.oct{display:flex;flex-direction:column;align-items:center;gap:3px}
+.oct .ob{display:flex;border-radius:7px;overflow:hidden;border:1px solid var(--border)}
+.oct .ob span{padding:5px 3px;min-width:15px;text-align:center;background:var(--surface-1)}
+.oct .ob span.n{background:var(--accent-soft);color:var(--accent);font-weight:650}
+.oct .ob span.h{background:var(--green-bg);color:var(--green)}
+.oct .ob span.s{background:var(--amber-bg);color:var(--amber);font-weight:700}
+.oct .od{font-size:11px;color:var(--text-muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--text-secondary);margin:6px 0 2px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:10px 0 4px}
+.flow .fs{flex:1 1 150px;background:var(--surface-1);border:1px solid var(--border);border-radius:11px;padding:11px 13px;font-size:13px}
+.flow .fs b{display:block;font-size:12px;font-family:var(--mono);color:var(--accent);margin-bottom:3px}
+.flow .fs.ok{border-color:var(--green-border);background:var(--green-bg)}
+.flow .fs.bad{border-color:var(--rose-border);background:var(--rose-bg)}
+.flow .arr{align-self:center;color:var(--text-muted);font-size:18px}
+pre.code{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;overflow-x:auto;margin:8px 0;line-height:1.55}
+@media(max-width:560px){
+  .wrap{padding:1.2rem .8rem 3rem}
+  header h1{font-size:20px}
+  .tab{font-size:12px;padding:7px 8px}
+  .card{padding:15px 15px}
+  .bits{font-size:11px}
+  .oct .ob span{min-width:12px;padding:4px 2px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="src">강의자료 : 제4장 (Chap 4. Network Layer · 데이터평면) · p.14 ~ p.18 (+ p.19 도입)</p>
+  <h1>IP 주소 · 서브넷 마스크 · 클래스형 주소 · CIDR · 서브넷 분할</h1>
+  <p class="desc">컴퓨터네트워크 &nbsp;|&nbsp; 13주차 1차시</p>
+  <div class="chips">
+    <span class="chip k">IP 주소 32비트</span>
+    <span class="chip">인터페이스 할당</span>
+    <span class="chip">네트워크/호스트 부분</span>
+    <span class="chip">서브넷 마스크</span>
+    <span class="chip">Class A·B·C</span>
+    <span class="chip k">CIDR a.b.c.d/x</span>
+    <span class="chip">서브넷 분할</span>
+    <span class="chip">서브넷 찾기</span>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-i="0"><span class="tnum">01</span>IP 주소 기초</button>
+  <button class="tab" data-i="1"><span class="tnum">02</span>서브넷 · ping</button>
+  <button class="tab" data-i="2"><span class="tnum">03</span>서브넷 마스크</button>
+  <button class="tab" data-i="3"><span class="tnum">04</span>클래스형 주소</button>
+  <button class="tab" data-i="4"><span class="tnum">05</span>CIDR</button>
+  <button class="tab" data-i="5"><span class="tnum">06</span>8개 분할 실습</button>
+  <button class="tab" data-i="6"><span class="tnum">07</span>재분할</button>
+  <button class="tab" data-i="7"><span class="tnum">08</span>서브넷 찾기</button>
+</nav>
+
+<!-- ============ PANEL 0 ============ -->
+<section class="panel active" data-i="0">
+  <div class="phead"><div class="pn">1</div><div>
+    <h2>IP 주소 — 32비트, 네트워크 부분 + 호스트 부분</h2>
+    <div class="pg">제4장 · p.14</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.14</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>IP 주소의 구조<span class="badge-exam">핵심</span></h3>
+    <p class="lead">IP 주소는 <b>32비트</b>이고, 크게 <b>네트워크 부분</b>과 <b>호스트 부분</b> 두 파트로 나뉜다. (강의에서 "특히 이해하시라"고 강조)</p>
+    <div class="bits">
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">0</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">223</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span></div><div class="od">1</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span></div><div class="od">1</div></div>
+      <div class="oct"><div class="ob"><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">1</span></div><div class="od">1</div></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent-soft);border:1px solid var(--accent-line)"></i>네트워크 부분 (223.1.1)</span><span><i style="background:var(--green-bg);border:1px solid var(--green-border)"></i>호스트 부분 (.1)</span></div>
+    <ul>
+      <li>같은 네트워크에 속한 장치들은 <b>네트워크 부분이 동일</b>하고, 호스트 부분만 각자 개별로 할당된다.</li>
+      <li>예: 왼쪽 네트워크 <b>223.1.1</b>.x → 호스트 1, 2, 3, 4 / 오른쪽 <b>223.1.2</b>.x → 1, 2, 9 / 아래 <b>223.1.3</b>.x → 1, 2, 27</li>
+    </ul>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.14</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>IP 주소는 '호스트'가 아니라 '인터페이스'에 할당<span class="badge-exam">중요</span></h3>
+    <p>흔히 컴퓨터 하나에 IP가 하나라고 생각하지만, 실제로는 <b>인터페이스마다</b> 할당된다.</p>
+    <div class="grid">
+      <div class="mini"><div class="mt">노트북 (호스트)</div><div class="mv">Wi-Fi + 이더넷</div><div class="ms">인터페이스가 2개지만 동시에 쓰는 경우가 거의 없어, 보통 하나의 인터페이스·하나의 IP로 통신한다.</div></div>
+      <div class="mini"><div class="mt">라우터</div><div class="mv">인터페이스 3개 → IP 3개</div><div class="ms">그림의 라우터는 세 네트워크에 연결된 인터페이스가 3개이므로 IP도 3개 할당.</div></div>
+    </div>
+    <p class="muted" style="margin-top:12px"><b>라우터에 왜 IP가 필요한가?</b> — 라우터도 각 링크가 살아 있는지 죽었는지 체크해야 하므로 인터페이스마다 IP 주소가 반드시 있어야 한다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.14</div>
+    <h3>3개 네트워크 구성도</h3>
+    <div class="diag">
+      <svg viewBox="0 0 560 250" xmlns="http://www.w3.org/2000/svg">
+        <rect x="245" y="95" width="70" height="44" rx="10" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
+        <text x="280" y="122" text-anchor="middle" font-size="13" fill="var(--accent)" font-weight="700">Router</text>
+        <g font-size="11" fill="var(--text-secondary)" font-family="monospace">
+          <line x1="245" y1="117" x2="160" y2="117" stroke="var(--border-strong)" stroke-width="2"/>
+          <line x1="315" y1="117" x2="400" y2="117" stroke="var(--border-strong)" stroke-width="2"/>
+          <line x1="280" y1="139" x2="280" y2="185" stroke="var(--border-strong)" stroke-width="2"/>
+          <text x="200" y="110" text-anchor="middle" fill="var(--amber)">223.1.1.4</text>
+          <text x="358" y="110" text-anchor="middle" fill="var(--amber)">223.1.2.9</text>
+          <text x="320" y="165" fill="var(--amber)">223.1.3.27</text>
+        </g>
+        <rect x="20" y="40" width="140" height="150" rx="12" fill="none" stroke="var(--accent-line)" stroke-dasharray="5 4"/>
+        <text x="90" y="32" text-anchor="middle" font-size="12" fill="var(--accent)" font-weight="650">223.1.1.0/24</text>
+        <g font-size="11" fill="var(--text-primary)" font-family="monospace">
+          <text x="38" y="70">223.1.1.1</text><text x="38" y="100">223.1.1.2</text><text x="38" y="130">223.1.1.3</text>
+        </g>
+        <rect x="400" y="40" width="140" height="150" rx="12" fill="none" stroke="var(--green-border)" stroke-dasharray="5 4"/>
+        <text x="470" y="32" text-anchor="middle" font-size="12" fill="var(--green)" font-weight="650">223.1.2.0/24</text>
+        <g font-size="11" fill="var(--text-primary)" font-family="monospace">
+          <text x="425" y="80">223.1.2.1</text><text x="425" y="110">223.1.2.2</text>
+        </g>
+        <rect x="200" y="185" width="160" height="58" rx="12" fill="none" stroke="var(--rose-border)" stroke-dasharray="5 4"/>
+        <text x="280" y="236" text-anchor="middle" font-size="12" fill="var(--rose)" font-weight="650">223.1.3.0/24</text>
+        <g font-size="11" fill="var(--text-primary)" font-family="monospace"><text x="212" y="210">223.1.3.1</text><text x="290" y="210">223.1.3.2</text></g>
+      </svg>
+      <div class="cap">라우터 인터페이스(주황)는 각 네트워크마다 하나씩 → 라우터는 IP 3개</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PANEL 1 ============ -->
+<section class="panel" data-i="1">
+  <div class="phead"><div class="pn">2</div><div>
+    <h2>같은 서브넷의 의미 · 게이트웨이 ping 진단</h2>
+    <div class="pg">제4장 · p.14, p.17</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.17</div>
+    <h3>같은 네트워크(서브넷)에 속한다는 것</h3>
+    <ul>
+      <li>같은 네트워크의 호스트끼리는 <b>라우터를 거치지 않고</b> 서로 도달할 수 있다.</li>
+      <li>그래서 파일 교환, 프린터 공유 같은 <b>리소스 공유</b>가 가능하다.</li>
+      <li>강의자료: "라우터의 개입 없이 물리적으로 다른 노드에 도달함 / 동일한 서브넷의 디바이스는 동일한 서브넷 주소를 가짐"</li>
+    </ul>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.14</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>인터넷이 안 될 때 제일 먼저: 기본 게이트웨이에 ping</h3>
+    <p>내 PC 네트워크 설정에 나오는 <b>기본 게이트웨이 주소 = 라우터(공유기)의 인터페이스 주소</b>다. Wi-Fi라면 Wi-Fi 공유기의 인터페이스 주소.</p>
+    <div class="flow">
+      <div class="fs"><b>STEP</b>ping &lt;기본 게이트웨이&gt;</div>
+      <div class="arr">→</div>
+      <div class="fs ok"><b>응답 옴</b>내부 네트워크(케이블·Wi-Fi·인터페이스)는 문제 없음 → 바깥쪽(ISP 쪽·다른 네트워크·서버) 문제</div>
+      <div class="fs bad"><b>응답 없음</b>내부 네트워크에 문제가 있음</div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.14</div>
+    <h3>직접 확인해 보기<span class="note-tag">부연설명</span></h3>
+<pre class="code"># Windows
+ipconfig
+#  IPv4 주소 . . . . . . : 192.168.0.23
+#  서브넷 마스크 . . . . : 255.255.255.0
+#  기본 게이트웨이 . . . : 192.168.0.1
+
+ping 192.168.0.1
+
+# macOS / Linux
+ifconfig        # 또는 ip addr
+netstat -rn     # 기본 게이트웨이(default) 확인</pre>
+    <p class="muted">위 주소는 예시값이다. 강의에서는 실습 PC의 화면으로 IPv4 주소·서브넷 마스크·게이트웨이를 보여 주었다.</p>
+  </div>
+</section>
+
+<!-- ============ PANEL 2 ============ -->
+<section class="panel" data-i="2">
+  <div class="phead"><div class="pn">3</div><div>
+    <h2>서브넷 마스크 — 네트워크/호스트 경계를 알려주는 값</h2>
+    <div class="pg">제4장 · p.14 ~ p.15</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.14</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>네트워크 부분은 어떻게 구분하나? → 서브넷 마스크</h3>
+    <p>IP 주소만 봐서는 어디까지가 네트워크인지 모른다. 그래서 <b>서브넷 마스크</b>를 함께 명시한다.</p>
+    <div class="bits">
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">255</div></div>
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">255</div></div>
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">255</div></div>
+      <div class="oct"><div class="ob"><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span></div><div class="od">0</div></div>
+    </div>
+    <ul>
+      <li>마스크에서 <b>1인 비트 = 네트워크 부분</b>, 0인 비트 = 호스트 부분.</li>
+      <li><b>255.255.255.0</b> → 네트워크 24비트, 나머지 <b>8비트만 호스트</b> 부분.</li>
+      <li>IP 주소와 마스크를 <b>AND</b> 연산하면 경계가 명확히 갈린다.</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.14</div>
+    <h3>AND 연산 결과 = 네트워크 주소<span class="note-tag">부연설명</span></h3>
+    <p>녹음에서는 "AND 하면 호스트 주소가 나온다"고 들리지만, 정확히는 <b>IP AND 마스크 = 네트워크 주소</b>이다. (호스트 부분은 IP AND (NOT 마스크))</p>
+<pre class="code">  223.1.1.4      = 11011111.00000001.00000001.00000100
+& 255.255.255.0  = 11111111.11111111.11111111.00000000
+-----------------------------------------------------
+  223.1.1.0      = 11011111.00000001.00000001.00000000   ← 네트워크 주소</pre>
+  </div>
+</section>
+
+<!-- ============ PANEL 3 ============ -->
+<section class="panel" data-i="3">
+  <div class="phead"><div class="pn">4</div><div>
+    <h2>클래스형 주소체계 (Classful Addressing)</h2>
+    <div class="pg">제4장 · p.15</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.15</div>
+    <h3>초창기 인터넷의 방식 — 첫 비트로 클래스를 고정</h3>
+    <p class="lead">네트워크/호스트 경계를 <b>A·B·C 클래스</b>로 미리 정해 두고, IP 주소의 앞자리만 보면 클래스를 알 수 있게 만들었다.</p>
+    <table class="dtbl">
+      <tr><th>클래스</th><th>네트워크 / 호스트</th><th>첫 옥텟 범위</th><th>호스트 수</th><th>대상</th></tr>
+      <tr><td class="c if0">A</td><td class="m">8 / 24비트 (0으로 시작)</td><td class="m">0 ~ 127</td><td class="m">2<sup>24</sup>−2 = 16,777,214</td><td>국가, 글로벌 대기업</td></tr>
+      <tr><td class="c if1">B</td><td class="m">16 / 16비트</td><td class="m">128 ~ 191</td><td class="m">2<sup>16</sup>−2 = 65,534</td><td>중대형 기관</td></tr>
+      <tr><td class="c if2">C</td><td class="m">24 / 8비트</td><td class="m">192 ~ 223</td><td class="m">2<sup>8</sup>−2 = 254</td><td>소규모 조직</td></tr>
+    </table>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.15</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>왜 −2 를 하나?<span class="badge-exam">계산</span></h3>
+    <div class="formula">할당 가능한 호스트 수 = 2<sup>호스트 비트 수</sup> − 2<span class="step">C 클래스: 2<sup>8</sup> − 2 = <span class="res">254</span></span></div>
+    <ul>
+      <li>호스트 비트가 <b>모두 0</b>인 주소 → 네트워크 자체를 의미 (예: x.x.x.0)</li>
+      <li>호스트 비트가 <b>모두 1</b>인 주소 → 브로드캐스트용 (예: x.x.x.255)</li>
+      <li>이 두 개는 호스트에 줄 수 없으므로 빼야 한다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.15</div>
+    <h3>클래스형 주소체계의 한계</h3>
+    <ul>
+      <li>클래스 단위로만 나눠 주니 <b>남는 주소를 다 쓰지 못해 낭비가 심하다.</b></li>
+      <li>반면 중국·인도 같은 큰 나라는 주소를 충분히 할당받지 못해 감당할 수 없게 됨 → <b>IP 주소 부족</b> 문제의 시작.</li>
+      <li>지금은 이런 방식으로 할당하지 않지만, <b>A/B/C 클래스라는 이름 자체는 여전히 남아</b> 쓰인다.</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.15</div>
+    <h3>강의자료에만 있는 항목<span class="note-tag">부연설명</span></h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">Class D</div><div class="mv">멀티캐스트</div></div>
+      <div class="mini"><div class="mt">Class E</div><div class="mv">미래 사용(예약)</div></div>
+      <div class="mini"><div class="mt">특수 주소</div><div class="mv">127.0.0.1</div><div class="ms">루프백 주소 (자기 자신)</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PANEL 4 ============ -->
+<section class="panel" data-i="4">
+  <div class="phead"><div class="pn">5</div><div>
+    <h2>CIDR — 비클래스 주소체계 (사이더)</h2>
+    <div class="pg">제4장 · p.16</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.16</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>CIDR: Classless InterDomain Routing<span class="badge-exam">핵심</span></h3>
+    <p class="lead">네트워크 부분을 A/B/C(8·16·24비트)로 고정하지 않고, <b>원하는 길이로 자유롭게</b> 지정하는 방식. 클래스가 정해져 있지 않은(classless) 주소체계.</p>
+    <div class="formula" style="font-size:17px">a.b.c.d<span class="res">/x</span><span class="step">x = 네트워크(서브넷) 부분의 비트 수 &nbsp;·&nbsp; 예) /23 → 네트워크 23비트</span></div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.16</div>
+    <h3>예: 200.23.16.0/20 읽기</h3>
+    <p>16 = <b>0001 0000</b>. 앞 20비트(8+8+4)가 네트워크, 나머지 <b>12비트(4+8)</b>가 호스트.</p>
+    <div class="bits">
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="n">0</span><span class="n">0</span><span class="n">0</span></div><div class="od">200</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="n">0</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">23</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span></div><div class="od">16</div></div>
+      <div class="oct"><div class="ob"><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span></div><div class="od">0</div></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent-soft);border:1px solid var(--accent-line)"></i>네트워크 20비트</span><span><i style="background:var(--green-bg);border:1px solid var(--green-border)"></i>호스트 12비트</span></div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.16</div>
+    <h3>끝의 0은 생략해도 된다</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">완전 표기</div><div class="mv" style="font-family:var(--mono)">200.23.16.0/20</div></div>
+      <div class="mini"><div class="mt">축약 표기</div><div class="mv" style="font-family:var(--mono)">200.23.16/20</div><div class="ms">잘못된 주소가 아니라, 이렇게도 다 쓴다.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PANEL 5 ============ -->
+<section class="panel" data-i="5">
+  <div class="phead"><div class="pn">6</div><div>
+    <h2>실습 ① — 200.23.16.0/20 을 8개 조직으로 분할</h2>
+    <div class="pg">제4장 · p.16</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.16</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>문제 상황<span class="badge-exam">과제 예고</span></h3>
+    <p>어떤 회사(개발 중심, 8개 부서)가 <b>/20 주소 블록</b>을 받아 와서, <b>8개 부서에 공평하게</b> 나눠 주려 한다. 강의에서 "많이 해 봐야 한다", "<b>과제를 하나 내려고 한다</b>"고 언급.</p>
+    <ul>
+      <li>8개 = 2<sup>3</sup> → 호스트 부분 앞의 <b>3비트</b>를 서브넷 구분에 사용</li>
+      <li>네트워크 길이: 20 + 3 = <b>/23</b>, 남는 호스트 비트: 32 − 23 = <b>9비트</b></li>
+    </ul>
+    <div class="bits">
+      <div class="oct"><div class="ob"><span class="n">1</span><span class="n">1</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="n">0</span><span class="n">0</span><span class="n">0</span></div><div class="od">200</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="n">0</span><span class="n">1</span><span class="n">1</span><span class="n">1</span></div><div class="od">23</div></div>
+      <div class="oct"><div class="ob"><span class="n">0</span><span class="n">0</span><span class="n">0</span><span class="n">1</span><span class="s">x</span><span class="s">x</span><span class="s">x</span><span class="h">0</span></div><div class="od">16~30</div></div>
+      <div class="oct"><div class="ob"><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span><span class="h">0</span></div><div class="od">0</div></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent-soft);border:1px solid var(--accent-line)"></i>원래 네트워크 20비트</span><span><i style="background:var(--amber-bg);border:1px solid var(--amber-border)"></i>서브넷 3비트 (000~111)</span><span><i style="background:var(--green-bg);border:1px solid var(--green-border)"></i>호스트 9비트</span></div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.16</div>
+    <h3>8개 조직 주소 블록 — 3번째 옥텟이 2씩 증가</h3>
+    <table class="dtbl">
+      <tr><th>조직</th><th class="m">3비트</th><th>주소 블록</th><th>할당 가능 IP 범위</th></tr>
+      <tr><td class="c">0</td><td class="m">000</td><td class="m">200.23.16.0/23</td><td class="m">200.23.16.1 ~ 200.23.17.254</td></tr>
+      <tr><td class="c">1</td><td class="m">001</td><td class="m">200.23.18.0/23</td><td class="m">200.23.18.1 ~ 200.23.19.254</td></tr>
+      <tr><td class="c">2</td><td class="m">010</td><td class="m">200.23.20.0/23</td><td class="m">200.23.20.1 ~ 200.23.21.254</td></tr>
+      <tr><td class="c">3</td><td class="m">011</td><td class="m">200.23.22.0/23</td><td class="m">200.23.22.1 ~ 200.23.23.254</td></tr>
+      <tr><td class="c">4</td><td class="m">100</td><td class="m">200.23.24.0/23</td><td class="m">200.23.24.1 ~ 200.23.25.254</td></tr>
+      <tr><td class="c">5</td><td class="m">101</td><td class="m">200.23.26.0/23</td><td class="m">200.23.26.1 ~ 200.23.27.254</td></tr>
+      <tr><td class="c">6</td><td class="m">110</td><td class="m">200.23.28.0/23</td><td class="m">200.23.28.1 ~ 200.23.29.254</td></tr>
+      <tr><td class="c">7</td><td class="m">111</td><td class="m">200.23.30.0/23</td><td class="m">200.23.30.1 ~ 200.23.31.254</td></tr>
+    </table>
+    <p class="muted" style="margin-top:8px">강의에서는 조직 0~3을 직접 계산(16 → 18 → 20 → 22)하고 나머지는 같은 방식으로 적으면 된다고 함. 범위 열은 아래 조직 0 계산을 각 블록에 적용한 것.</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.16</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>조직 0 (200.23.16.0/23) 상세 계산<span class="badge-exam">계산</span></h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">호스트 수</div><div class="mv">2<sup>9</sup> − 2 = 510</div><div class="ms">모두 0(네트워크), 모두 1(브로드캐스트) 제외</div></div>
+      <div class="mini"><div class="mt">IP 범위</div><div class="mv" style="font-family:var(--mono);font-size:13px">200.23.16.1 ~<br>200.23.17.254</div><div class="ms">9비트 중 1비트가 3번째 옥텟에 걸려 16·17 두 개를 씀</div></div>
+      <div class="mini"><div class="mt">서브넷 마스크 (/23)</div><div class="mv" style="font-family:var(--mono)">255.255.254.0</div><div class="ms">3번째 옥텟 11111110 = 254</div></div>
+      <div class="mini"><div class="mt">기본 게이트웨이</div><div class="mv" style="font-family:var(--mono);font-size:13px">200.23.17.254</div><div class="ms">우리 대학은 마지막 주소를 게이트웨이로 씀 (첫 주소를 쓰는 곳도 있음)</div></div>
+    </div>
+<pre class="code">네트워크 주소 : 200.23.0001000|0.00000000  = 200.23.16.0
+첫 호스트     : 200.23.0001000|0.00000001  = 200.23.16.1
+마지막 호스트 : 200.23.0001000|1.11111110  = 200.23.17.254
+브로드캐스트  : 200.23.0001000|1.11111111  = 200.23.17.255</pre>
+  </div>
+</section>
+
+<!-- ============ PANEL 6 ============ -->
+<section class="panel" data-i="6">
+  <div class="phead"><div class="pn">7</div><div>
+    <h2>실습 ② — 받은 블록을 다시 2개로 분할</h2>
+    <div class="pg">제4장 · p.16</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.16</div>
+    <h3>부서 하나(200.23.22.0/23)를 2개 파트로</h3>
+    <p class="lead">2개 = 2<sup>1</sup> → 1비트를 더 빌려 <b>/24</b>. 호스트 비트는 8비트.</p>
+    <table class="dtbl">
+      <tr><th>파트</th><th>주소 블록</th><th>IP 범위</th><th>호스트 수</th><th>서브넷 마스크</th></tr>
+      <tr><td class="c">A</td><td class="m">200.23.22.0/24</td><td class="m">200.23.22.1 ~ .254</td><td class="m">2<sup>8</sup>−2 = 254</td><td class="m">255.255.255.0</td></tr>
+      <tr><td class="c">B</td><td class="m">200.23.23.0/24</td><td class="m">200.23.23.1 ~ .254</td><td class="m">2<sup>8</sup>−2 = 254</td><td class="m">255.255.255.0</td></tr>
+    </table>
+    <p class="muted" style="margin-top:8px">/24가 되면 앞 24비트(3옥텟)는 전부 네트워크, 마지막 8비트만 호스트.</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.16</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>계층적으로 계속 분할 가능<span class="badge-exam">과제</span></h3>
+    <div class="flow">
+      <div class="fs"><b>/20</b>회사 블록</div><div class="arr">→</div>
+      <div class="fs"><b>/23 × 8</b>부서별</div><div class="arr">→</div>
+      <div class="fs"><b>/24 × 2</b>부서 내 파트</div><div class="arr">→</div>
+      <div class="fs"><b>…</b>3·4·5·6개로도</div>
+    </div>
+    <p>다른 부서에서 또 3개, 4개, 5개, 6개로 나눌 수도 있다. 매번 <b>주소 블록 · 호스트 수 · 서브넷 마스크 · 게이트웨이</b>를 계산할 수 있어야 하며, 이렇게 <b>계층적으로 분할하는 과제</b>를 낼 예정. 디지털공학처럼 2진수 ↔ 10진수 변환만 정확하면 된다.</p>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.16</div>
+    <h3>2의 거듭제곱이 아닌 개수로 나눌 때<span class="note-tag">부연설명</span></h3>
+    <p>3개·5개·6개처럼 2<sup>n</sup>이 아니면, 그 이상인 가장 작은 2<sup>n</sup>으로 비트를 빌린다. 예: 3개 → 2비트(4개 블록, 1개는 예비), 5·6개 → 3비트(8개 블록).</p>
+    <div class="formula">빌릴 비트 n = ⌈log<sub>2</sub>(필요한 서브넷 수)⌉ &nbsp;→&nbsp; 새 prefix = 원래 x + n</div>
+  </div>
+</section>
+
+<!-- ============ PANEL 7 ============ -->
+<section class="panel" data-i="7">
+  <div class="phead"><div class="pn">8</div><div>
+    <h2>서브넷은 몇 개인가? — 라우터 사이 링크도 서브넷</h2>
+    <div class="pg">제4장 · p.17 ~ p.18 (+ p.19 도입)</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.17</div>
+    <h3>네트워크 vs 서브 네트워크</h3>
+    <p>네트워크 부분을 다시 쪼갠 것이 <b>서브 네트워크(서브넷)</b>. 네트워크와 서브넷은 같은 말이 아니며, 서브넷은 계속 분할해 만들어 갈 수 있다. p.17 그림은 "3개의 서브넷으로 구성된 네트워크".</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.18</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>"Where are the subnets?" — 정답은 6개<span class="badge-exam">중요</span></h3>
+    <p>라우터 3개 아래 호스트 네트워크만 보면 3개 같지만 <b>끝이 아니다.</b> IP는 인터페이스에 할당되므로, <b>라우터와 라우터를 잇는 링크</b>(인터페이스 2개짜리)도 각각 하나의 서브넷이다.</p>
+    <div class="diag">
+      <svg viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg">
+        <g fill="var(--accent-soft)" stroke="var(--accent-line)">
+          <rect x="230" y="30" width="100" height="36" rx="9"/>
+          <rect x="110" y="170" width="100" height="36" rx="9"/>
+          <rect x="350" y="170" width="100" height="36" rx="9"/>
+        </g>
+        <g font-size="12" fill="var(--accent)" font-weight="700" text-anchor="middle">
+          <text x="280" y="53">R1</text><text x="160" y="193">R2</text><text x="400" y="193">R3</text>
+        </g>
+        <g stroke="var(--amber-accent)" stroke-width="2.5">
+          <line x1="245" y1="66" x2="175" y2="170"/>
+          <line x1="315" y1="66" x2="385" y2="170"/>
+          <line x1="210" y1="188" x2="350" y2="188"/>
+        </g>
+        <g font-size="11" fill="var(--amber)" font-family="monospace" text-anchor="middle" font-weight="700">
+          <text x="170" y="112">223.1.9/24</text>
+          <text x="392" y="112">223.1.7/24</text>
+          <text x="280" y="180">223.1.8/24</text>
+        </g>
+        <g stroke="var(--border-strong)" stroke-width="2">
+          <line x1="280" y1="30" x2="280" y2="14"/>
+          <line x1="110" y1="188" x2="70" y2="188"/>
+          <line x1="450" y1="188" x2="490" y2="188"/>
+        </g>
+        <g font-size="11" fill="var(--text-secondary)" font-family="monospace" text-anchor="middle">
+          <text x="280" y="10">223.1.1/24 (호스트)</text>
+          <text x="60" y="230">223.1.2/24 (호스트)</text>
+          <text x="500" y="230">223.1.3/24 (호스트)</text>
+        </g>
+      </svg>
+      <div class="cap">회색 = 호스트 서브넷 3개 · 주황 = 라우터 간 링크 서브넷 3개 → 총 6개 (배치는 개념도)</div>
+    </div>
+    <table class="dtbl">
+      <tr><th>#</th><th>서브넷 (/24)</th><th>종류</th></tr>
+      <tr><td class="c">1</td><td class="m">223.1.1.0/24</td><td>호스트 네트워크</td></tr>
+      <tr><td class="c">2</td><td class="m">223.1.2.0/24</td><td>호스트 네트워크</td></tr>
+      <tr><td class="c">3</td><td class="m">223.1.3.0/24</td><td>호스트 네트워크</td></tr>
+      <tr><td class="c">4</td><td class="m">223.1.8.0/24</td><td>라우터–라우터 링크 (호스트 .1, .2)</td></tr>
+      <tr><td class="c">5</td><td class="m">223.1.7.0/24</td><td>라우터–라우터 링크 (호스트 .1, .2)</td></tr>
+      <tr><td class="c">6</td><td class="m">223.1.9.0/24</td><td>라우터–라우터 링크 (호스트 .1, .2)</td></tr>
+    </table>
+    <p class="muted" style="margin-top:8px">모두 네트워크 24비트 · 호스트 8비트. 이 그림은 <b>6개의 서브 네트워크</b>를 구성하는 케이스.</p>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.19</div>
+    <h3>다음 시간 예고<span class="note-tag">부연설명</span></h3>
+    <p>강의 끝에 서브넷 구성방법 예제(강의자료 p.19: <b>117.16.244/24 블록을 4개 서브넷으로 분할</b> → /26, 각 62호스트, 마스크 255.255.255.192)를 시작하며 마무리. 녹음에서는 "117.16.243"으로 들리지만 강의자료는 117.16.244.</p>
+  </div>
+</section>
+
+<div class="footer">컴퓨터네트워크 · 13주차 1차시 &nbsp;·&nbsp; 강의자료 제4장 (Network Layer) p.14~18 (+p.19 도입) &nbsp;·&nbsp; 강의 녹음 재구성</div>
+</div>
+
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.tab');
+  var panels=document.querySelectorAll('.panel');
+  function go(i){
+    tabs.forEach(function(t){t.classList.toggle('active',t.dataset.i==i);});
+    panels.forEach(function(p){p.classList.toggle('active',p.dataset.i==i);});
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  tabs.forEach(function(t){t.addEventListener('click',function(){go(t.dataset.i);});});
+})();
+</script>
+</body>
+</html>
