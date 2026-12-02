@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Ch 8. Control Hijacking Attacks — 14주차1 (ROP)</title>
+<style>
+  :root{
+    --bg:#0e1117; --bg2:#151b24; --panel:#1b2330; --panel2:#222c3c;
+    --line:#2b3648; --txt:#e6edf3; --txt2:#aeb9c7; --txt3:#7d8aa0;
+    --accent:#6ea8fe; --accent2:#4b7bec;
+    --amber:#f5b041; --amber-bg:rgba(245,176,65,.08); --amber-line:rgba(245,176,65,.4);
+    --blue:#5aa9ff; --blue-bg:rgba(90,169,255,.08); --blue-line:rgba(90,169,255,.4);
+    --green:#4cd3a5; --red:#ff6b6b; --purple:#b78cff;
+    --code-bg:#0b0f16; --radius:14px;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:var(--sans);line-height:1.65;
+    -webkit-font-smoothing:antialiased;padding:28px 18px 80px}
+  .wrap{max-width:1000px;margin:0 auto}
+
+  /* Header */
+  header{margin-bottom:10px}
+  .eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .session-badge{background:linear-gradient(135deg,var(--accent2),var(--purple));
+    color:#fff;font-weight:700;font-size:.78rem;padding:5px 12px;border-radius:20px;letter-spacing:.3px}
+  .course-tag{color:var(--txt3);font-size:.82rem;font-weight:600}
+  h1.title{font-size:1.9rem;font-weight:800;letter-spacing:-.4px;line-height:1.25}
+  h1.title .ko{display:block;font-size:1.1rem;color:var(--txt2);font-weight:600;margin-top:4px}
+  .srcnote{margin:14px 0 6px;font-size:.78rem;color:var(--txt3);
+    background:var(--bg2);border:1px dashed var(--line);border-radius:10px;padding:9px 13px;display:flex;gap:8px;align-items:flex-start}
+  .srcnote svg{flex-shrink:0;margin-top:2px}
+
+  /* Tabs */
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 0 4px;margin:14px 0 22px;
+    border-bottom:1px solid var(--line);scrollbar-width:thin}
+  .tabs::-webkit-scrollbar{height:5px}
+  .tabs::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .tab{white-space:nowrap;background:transparent;border:none;color:var(--txt3);
+    font-family:var(--sans);font-size:.88rem;font-weight:600;padding:9px 14px;border-radius:9px 9px 0 0;
+    cursor:pointer;position:relative;transition:.15s;display:flex;align-items:center;gap:6px}
+  .tab:hover{color:var(--txt2);background:var(--bg2)}
+  .tab.active{color:var(--accent);background:var(--panel)}
+  .tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:-5px;height:2px;background:var(--accent);border-radius:2px}
+  .tab .tnum{font-size:.72rem;opacity:.6;font-weight:700}
+  .tab.suppl.active{color:var(--blue)}
+  .tab.suppl.active::after{background:var(--blue)}
+
+  /* Sections */
+  .section{display:none;animation:fade .3s ease}
+  .section.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .sec-head{margin-bottom:18px}
+  .sec-head h2{font-size:1.35rem;font-weight:800;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+  .sec-head .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex-shrink:0}
+  .sec-head p{color:var(--txt2);font-size:.92rem;margin-top:6px}
+
+  /* Cards */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px 20px;margin-bottom:16px}
+  .card h3{font-size:1.02rem;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+  .card p{color:var(--txt2);font-size:.92rem;margin-bottom:8px}
+  .card p:last-child{margin-bottom:0}
+  .card ul{list-style:none;margin:8px 0}
+  .card li{color:var(--txt2);font-size:.92rem;padding:4px 0 4px 20px;position:relative}
+  .card li::before{content:"▸";position:absolute;left:2px;color:var(--accent);font-size:.85rem}
+  .pgbadge{margin-left:auto;font-size:.7rem;color:var(--txt3);font-weight:600;
+    background:var(--bg2);border:1px solid var(--line);padding:2px 8px;border-radius:12px;white-space:nowrap}
+  b,strong{color:var(--txt);font-weight:700}
+  code.inl{font-family:var(--mono);background:var(--bg2);color:var(--green);
+    font-size:.84em;padding:1px 6px;border-radius:5px;border:1px solid var(--line)}
+
+  /* Amber (important) card */
+  .card.amber{background:var(--amber-bg);border-color:var(--amber-line)}
+  .card.amber h3{color:var(--amber)}
+  .card.amber li::before{color:var(--amber)}
+  .star{color:var(--amber);flex-shrink:0}
+  .imp-tag{font-size:.68rem;font-weight:700;color:#1a1205;background:var(--amber);
+    padding:2px 8px;border-radius:10px;letter-spacing:.3px}
+
+  /* Blue (supplementary) card */
+  .card.blue{background:var(--blue-bg);border-color:var(--blue-line)}
+  .card.blue h3{color:var(--blue)}
+  .card.blue li::before{color:var(--blue)}
+  .sup-tag{font-size:.68rem;font-weight:700;color:#04121f;background:var(--blue);
+    padding:2px 8px;border-radius:10px;letter-spacing:.3px}
+
+  /* Code block */
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;overflow-x:auto;margin:10px 0;font-family:var(--mono);font-size:.82rem;line-height:1.6}
+  pre code{color:#c9d6e5;white-space:pre}
+  .c-key{color:#ff7b9c}.c-type{color:#6ec7ff}.c-fn{color:#f5d76e}
+  .c-str{color:#9fe88d}.c-com{color:#6b7a8d;font-style:italic}.c-num{color:#f0a868}.c-pre{color:#b78cff}
+  .pre-cap{font-size:.74rem;color:var(--txt3);margin:10px 0 -2px;font-weight:600}
+
+  /* Flow diagram */
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0;justify-content:center}
+  .node{background:var(--panel2);border:1.5px solid var(--line);border-radius:10px;
+    padding:9px 14px;font-size:.85rem;font-weight:600;text-align:center;min-width:54px}
+  .node.bad{border-color:var(--red);color:#ff9d9d;background:rgba(255,107,107,.08)}
+  .node.ok{border-color:var(--green);color:#9bead0;background:rgba(76,211,165,.08)}
+  .node.hl{border-color:var(--amber);color:var(--amber);background:var(--amber-bg)}
+  .arrow{color:var(--txt3);font-size:1.1rem;font-weight:700}
+  .arrow.bad{color:var(--red)}
+  .flow-label{width:100%;text-align:center;font-size:.76rem;color:var(--txt3);margin-top:2px}
+
+  /* Grid */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}
+  .gcell{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px}
+  .gcell .gh{font-weight:700;font-size:.92rem;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .gcell p{font-size:.85rem;color:var(--txt2)}
+  .chip{display:inline-block;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:8px;margin:3px 4px 3px 0}
+  .chip.a{background:rgba(245,176,65,.14);color:var(--amber);border:1px solid var(--amber-line)}
+  .chip.g{background:rgba(76,211,165,.14);color:var(--green);border:1px solid rgba(76,211,165,.35)}
+  .chip.p{background:rgba(183,140,255,.14);color:var(--purple);border:1px solid rgba(183,140,255,.35)}
+  .chip.b{background:rgba(90,169,255,.14);color:var(--blue);border:1px solid var(--blue-line)}
+
+  /* Compare two columns */
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+  @media(max-width:620px){.cmp{grid-template-columns:1fr}}
+  .cmp .col{border-radius:11px;padding:14px;border:1px solid var(--line);background:var(--panel2)}
+  .cmp .col h4{font-size:.95rem;margin-bottom:8px;display:flex;align-items:center;gap:7px}
+  .cmp .col.inj h4{color:var(--red)}
+  .cmp .col.reuse h4{color:var(--green)}
+  .cmp .col ul{list-style:none}
+  .cmp .col li{font-size:.85rem;color:var(--txt2);padding:3px 0 3px 16px;position:relative}
+  .cmp .col li::before{content:"·";position:absolute;left:4px;font-weight:700}
+  .cmp .col.inj li::before{color:var(--red)}
+  .cmp .col.reuse li::before{color:var(--green)}
+
+  /* Stack table */
+  .stacktbl{width:100%;border-collapse:collapse;margin:10px 0;font-family:var(--mono);font-size:.8rem}
+  .stacktbl td,.stacktbl th{border:1px solid var(--line);padding:7px 10px;text-align:center;color:var(--txt2)}
+  .stacktbl th{background:var(--panel2);color:var(--txt);font-weight:700}
+  .stacktbl .lab{background:var(--bg2);color:var(--txt3);font-weight:700;text-align:right;white-space:nowrap}
+  .stacktbl .hl{color:var(--amber);font-weight:700}
+
+  /* Stack memory column */
+  .mem{max-width:420px;margin:12px auto;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-family:var(--mono);font-size:.78rem}
+  .mem .row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+  .mem .row:last-child{border-bottom:none}
+  .mem .adr{width:92px;flex-shrink:0;text-align:right;padding:8px 10px;color:var(--txt3);background:var(--bg2);border-right:1px solid var(--line)}
+  .mem .val{flex:1;padding:8px 12px;color:var(--txt2)}
+  .mem .val.ret{color:var(--amber);font-weight:700}
+  .mem .val.arg{color:var(--green)}
+  .mem .val.ebp{color:var(--purple);font-weight:700}
+  .mem .val.pad{color:var(--txt3);font-style:italic}
+
+  .keyq{background:linear-gradient(135deg,rgba(75,123,236,.12),rgba(183,140,255,.1));
+    border:1px solid var(--accent2);border-radius:12px;padding:14px 18px;margin:14px 0}
+  .keyq .q{font-weight:700;color:var(--accent);font-size:.9rem;margin-bottom:6px}
+  .keyq .a{color:var(--txt2);font-size:.9rem}
+
+  footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--txt3);font-size:.78rem;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">
+      <span class="session-badge">14주차1</span>
+      <span class="course-tag">시스템보안 · 강의녹음 재구성</span>
+    </div>
+    <h1 class="title">Ch 8. Control Hijacking Attacks
+      <span class="ko">Return-to-libc 복습 → 방어기법(ASLR·CFI) → ROP · Finding Room</span>
+    </h1>
+    <div class="srcnote">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7d8aa0" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span>강의자료: <b>ch8_control_hijacking_v1.pdf</b> · 본 차시는 대략 <b>p.38–51</b> 범위(Return-to-libc 요약 → ASLR·CFI 방어 → ROP → stack_rop.c → 함수 체이닝 → Finding Room / 프롤로그 스킵). 앞 차시 개념(NX·Return-to-libc, p.13–20)을 복습으로 연결. 각 카드 우측에 해당 페이지 표기.</span>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-sec="s1"><span class="tnum">01</span>복습: Ret2libc</button>
+    <button class="tab" data-sec="s2"><span class="tnum">02</span>ASLR</button>
+    <button class="tab" data-sec="s3"><span class="tnum">03</span>CFI</button>
+    <button class="tab" data-sec="s4"><span class="tnum">04</span>ROP &amp; SetUID</button>
+    <button class="tab" data-sec="s5"><span class="tnum">05</span>stack_rop.c</button>
+    <button class="tab" data-sec="s6"><span class="tnum">06</span>체이닝: 인자X</button>
+    <button class="tab" data-sec="s7"><span class="tnum">07</span>체이닝: 인자O ★</button>
+    <button class="tab suppl" data-sec="s8"><span class="tnum">＋</span>부연설명</button>
+  </nav>
+
+  <!-- ================= S1 ================= -->
+  <section class="section active" id="s1">
+    <div class="sec-head">
+      <h2><span class="dot"></span>복습 — Return-to-libc 공격의 기본 아이디어</h2>
+      <p>셸코드를 넣는 게 아니라, 이미 로드된 라이브러리 함수를 재사용하는 코드 재사용(code reuse) 공격.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>핵심 아이디어: 리턴 어드레스를 libc 함수로 덮어쓰기<span class="imp-tag">중요</span><span class="pgbadge">p.38</span></h3>
+      <ul>
+        <li>버퍼 오버플로로 <b>오버라이트</b>를 시키는 것까지는 동일하다. 단, 셸코드를 <b>인젝션하지 않는다.</b></li>
+        <li>리턴 어드레스를 무엇으로? → <b>libc 라이브러리 내 특정 함수의 주소값</b>으로 덮어쓴다.</li>
+        <li>결국 이미 메모리에 로드된 코드를 다시 쓰는 <b>코드 재사용(code reuse) 공격</b>을 진행하는 것.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>왜 libc 함수를 재사용할 수 있나?<span class="pgbadge">p.15, 17</span></h3>
+      <p>프로그램이 <b>프로세스</b>가 될 때 가상 메모리 공간을 할당받는다. 이때 <b>libc 라이브러리는 우리가 명시적으로 쓰든 안 쓰든 자동으로(동적으로) 로드</b>된다.</p>
+      <p>따라서 그 함수의 주소만 알 수 있다면, 리턴 어드레스에 그 주소를 써서 <b>해당 함수를 재사용</b>할 수 있다. 대표적으로 <code class="inl">system("/bin/sh")</code> 를 호출해 셸을 띄우는 것.</p>
+      <p class="pre-cap">libc = 대부분의 시스템에서 C 코딩 시 쓰는 기본 함수들(printf, strcpy, system …)을 담은 공유 라이브러리.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>이 공격이 나온 배경 = NX(No-eXecutable Stack) 방어<span class="imp-tag">시험</span><span class="pgbadge">p.13–14</span></h3>
+      <p>Return-to-libc 이전에 본 공격은 오버플로로 <b>스택에 코드를 인젝션</b>하는 방식이었다. 이를 막는 방어기법이 <b>NX 비트</b>.</p>
+      <div class="flow">
+        <span class="node bad">스택에 셸코드 주입</span>
+        <span class="arrow bad">→</span>
+        <span class="node">NX 비트: 스택 영역 코드 <b>실행 불가</b></span>
+        <span class="arrow">→</span>
+        <span class="node ok">주입은 막힘</span>
+        <span class="flow-label">그래서 공격자는 "주입 대신, 이미 로드된 코드를 재생하자" → 코드 재사용 공격 등장</span>
+      </div>
+      <p>NX(No eXecutable Stack): 스택 영역에 있는 코드는 실행할 수 없다는 비트. 코드 인젝션은 막히지만, <b>기존 코드를 재사용하는 공격은 못 막는다.</b></p>
+    </div>
+
+    <div class="card">
+      <h3>코드 인젝션 vs 코드 재사용<span class="pgbadge">p.4–7</span></h3>
+      <div class="cmp">
+        <div class="col inj">
+          <h4>코드 인젝션</h4>
+          <ul>
+            <li>공격자가 <b>셸코드를 직접 주입</b></li>
+            <li>보통 오버플로되는 버퍼에 저장</li>
+            <li>방어: NX(실행 불가 스택)</li>
+          </ul>
+        </div>
+        <div class="col reuse">
+          <h4>코드 재사용 (Ret2libc·ROP)</h4>
+          <ul>
+            <li>주입 없이 <b>원래 있던 코드</b>로 제어흐름 유도</li>
+            <li>리턴 어드레스를 기존 함수로 덮음</li>
+            <li>NX를 우회 → 먼저 공개된 게 Return-to-libc</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S2 ================= -->
+  <section class="section" id="s2">
+    <div class="sec-head">
+      <h2><span class="dot"></span>방어기법 ① ASLR</h2>
+      <p>Address Space Layout Randomization — 주소값 랜덤화.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>ASLR = 주소값 랜덤화<span class="imp-tag">시험</span><span class="pgbadge">p.39</span></h3>
+      <ul>
+        <li>ASLR은 실행할 때마다 <b>code·data 세그먼트의 base 주소를 랜덤화</b>한다.</li>
+        <li>스택 영역은 정해진 바운더리(boundary) 안에서 <b>매번 다른 위치</b>에 로드된다.</li>
+        <li>따라서 공격자가 특정 주소값을 알아내도, 재실행하면 그 주소가 바뀌어 재사용 대상 코드의 위치를 못 맞춘다.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>ASLR의 단점 — 100% 막지 못한다<span class="pgbadge">p.39</span></h3>
+      <p>스택 영역은 무한한 공간이 아니라 <b>정해진 바운더리</b>가 있고, 그 안에서 랜덤하게 올린다.</p>
+      <p>공격자 입장에서는 한 번에 성공하지 못해도, <b>내가 타겟한 위치에 로드될 때까지 반복 시도</b>하면 바운더리 내이므로 언젠가 한 번은 걸린다.</p>
+      <div class="flow">
+        <span class="node">시도 1 ✗</span><span class="arrow">→</span>
+        <span class="node">시도 2 ✗</span><span class="arrow">→</span>
+        <span class="node">…</span><span class="arrow">→</span>
+        <span class="node hl">시도 N ✓ (브루트포스)</span>
+      </div>
+      <p>→ 코드 재사용 공격을 <b>완화(mitigation)는 하지만 완전한 방어는 아니다.</b></p>
+    </div>
+  </section>
+
+  <!-- ================= S3 ================= -->
+  <section class="section" id="s3">
+    <div class="sec-head">
+      <h2><span class="dot"></span>방어기법 ② CFI</h2>
+      <p>Control-Flow Integrity — 제어흐름 무결성.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>CFI = 제어흐름 무결성 검사<span class="imp-tag">시험</span><span class="pgbadge">p.39</span></h3>
+      <p><b>Control-Flow Integrity</b> = 제어흐름(Control Flow) + 무결성(Integrity). 미리 정의된 <b>CFG(Control-Flow Graph)</b>에 맞는 흐름인지를 런타임에 검증한다.</p>
+      <p class="pre-cap">CFG: 프로그램을 베이직 블록 단위로 쪼개 그래프로 만든, "코드가 어떻게 흘러가는지" 한눈에 보는 자료구조 (이 장 초반 개념이 방어기법에서 재등장).</p>
+    </div>
+
+    <div class="card">
+      <h3>어떻게 막나 — Allow / Deny<span class="pgbadge">p.39</span></h3>
+      <p>코드 재사용 공격은 리턴 어드레스를 덮어 <b>원래 경로가 아닌 베이직 블록으로 점프</b>시킨다. 예: 3번 블록은 원래 5·6번으로만 갈 수 있는데, 이를 4번으로 끌고 감.</p>
+      <table class="stacktbl">
+        <tr><th>규칙</th><th>의미</th><th>처리</th></tr>
+        <tr><td class="hl">Allow</td><td>3 → [5, 6]</td><td>정상 엣지 → 통과</td></tr>
+        <tr><td style="color:var(--red)">Deny</td><td>3 → ![5, 6] (예: 4번)</td><td>그래프에 없는 엣지 → <b>차단</b></td></tr>
+      </table>
+      <p>이런 식으로 <b>Allow / Deny</b>를 통해 제어흐름의 무결성을 보장한다.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>CFI의 단점 — 오버헤드<span class="imp-tag">시험</span><span class="pgbadge">p.39</span></h3>
+      <ul>
+        <li>무결성을 점검하려면 베이직 블록이 다른 블록으로 이동할 때마다 <b>런타임에 "갈 수 있는 곳인지" 매번 확인</b>해야 한다.</li>
+        <li>예제는 6개지만, 실제 거대한 프로그램은 베이직 블록이 <b>수백·수천 개</b> → 오버헤드가 크게 증가.</li>
+        <li><b>보안과 성능(퍼포먼스)은 항상 역관계.</b> 보안 시스템을 적용하면 반드시 성능이 하락하며, 그 하락 폭(%)이 관건.</li>
+      </ul>
+    </div>
+
+    <div class="card blue">
+      <h3>보안 연구에서 오버헤드 측정의 의미<span class="sup-tag">부연</span></h3>
+      <p>보안 논문은 거의 반드시 <b>오버헤드 측정</b>이 들어간다. 제안한 보안 기법 적용 시 미적용 대비 얼마나 느려지는지가 핵심이다. 성능이 2배·3배 하락하면 아무리 보안성이 높아도 현실적으로 용납되지 않는다.</p>
+      <p>그래서 CFI 연구의 관건은 <b>오버헤드를 얼마나 적게 가져가느냐</b>. 전수조사 대신 특정 영역 블록만 검사하거나, 오버라이트 가능성 있는 함수만 먼저 필터링해 그 주변 블록만 검사하는 등 다양한 기법이 제안된다.</p>
+    </div>
+  </section>
+
+  <!-- ================= S4 ================= -->
+  <section class="section" id="s4">
+    <div class="sec-head">
+      <h2><span class="dot"></span>ROP 소개 &amp; SetUID 문제</h2>
+      <p>Return-Oriented Programming — Return-to-libc의 상위 버전. 그리고 "왜 setuid(0)이 먼저 필요한가".</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>ROP = Return-Oriented Programming<span class="imp-tag">중요</span><span class="pgbadge">p.40, 42</span></h3>
+      <ul>
+        <li>코드 재사용 공격의 일종이며, <b>Return-to-libc의 상위 버전</b>. 해킹 대회(CTF)에서 아주 자주 쓰이는 고전적 용어.</li>
+        <li>"Return-Oriented" = 리턴을 지향한다 → 한 방에 가는 게 아니라 <b>리턴, 리턴, 리턴…</b> 을 연쇄시킨다.</li>
+        <li>핵심: 리턴 어드레스를 내가 원하는 libc 함수로 <b>옮기고, 옮기고, 옮긴다</b> → 제어흐름을 공격자가 원하는 순서대로 바꾼다.</li>
+      </ul>
+      <div class="flow">
+        <span class="node hl">A()</span><span class="arrow">ret→</span>
+        <span class="node hl">B()</span><span class="arrow">ret→</span>
+        <span class="node hl">C()</span><span class="arrow">ret→</span>
+        <span class="node hl">D()</span>
+        <span class="flow-label">함수들을 ret로 연쇄 호출 (p.42)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>실험에서 "/bin/sh"를 약한 셸로 바꿨던 이유<span class="pgbadge">p.41</span></h3>
+      <p>Return-to-libc 실험에서 먹이는 건 <code class="inl">/bin/sh</code> 였다. 그런데 <code class="inl">/bin/sh</code>는 Ubuntu 상위 버전에서 <b>bash나 dash로 링크</b>되어 있다(윈도우의 바로가기 아이콘 같은 심볼릭 링크).</p>
+      <p>그리고 <b>bash·dash는 Set-UID 프로그램으로 실행되면 권한을 자동으로 낮춘다.</b> 루트 권한 Set-UID 프로그램인데 bash가 실행되면 "이상하다" 하고 권한을 떨어뜨리도록 구현돼 있다.</p>
+      <p>그래서 실험에선 <code class="inl">ln</code> 명령으로 보안성이 약한 <b>zsh</b> 같은 셸로 링크를 바꿔준 뒤 실험했다. 그러면 빈 셸을 넣어도 루트 권한으로 셸이 실행된다.</p>
+    </div>
+
+    <div class="card">
+      <h3>그럼 파라미터로 /bin/zsh 를 바로 주면 되지 않나? → 안 됨<span class="pgbadge">p.41</span></h3>
+      <p>링크를 안 바꾸고 <code class="inl">system()</code> 파라미터에 <code class="inl">/bin/zsh</code>를 직접 명시해도 <b>권한 상승이 안 된다.</b></p>
+      <div class="keyq">
+        <div class="q">Q. 왜 안 될까?</div>
+        <div class="a"><code class="inl">system()</code> API는 내부적으로 전달된 파라미터를 <b>항상 <code class="inl">/bin/sh</code>로 실행</b>한다. 즉 <code class="inl">system("/bin/zsh")</code>라고 해도 내부에선 <code class="inl">/bin/sh -c ...</code> 로 돌리므로, <code class="inl">/bin/sh</code>가 bash로 링크된 상태면 결국 bash가 돌아 권한이 떨어진다. 근본 문제는 "system이 sh로 파라미터를 execution한다"는 점.</div>
+      </div>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>해결책: system() 호출 직전에 setuid(0)을 먼저 호출<span class="imp-tag">중요</span><span class="pgbadge">p.41</span></h3>
+      <p>bash로 링크돼 있어도, <code class="inl">system()</code> 호출 직전에 <code class="inl">setuid(0)</code>을 수행하게 하면 루트 권한을 딸 수 있다.</p>
+      <div class="keyq">
+        <div class="q">왜 setuid(0)이 효과가 있나? (UID 개념)</div>
+        <div class="a">UID(User ID)에는 두 종류가 있다 — <b>Real UID</b> 와 <b>Effective UID</b>. 안전한 셸 프로그램(bash)은 내부적으로 <b>Effective UID ≠ Real UID</b> 이면 권한 상승을 막는다. Set-UID 프로그램에서는 Effective UID만 0(루트)이고 Real UID는 원래 사용자라서 둘이 달라 → 그래서 bash가 권한을 낮춘다.</div>
+      </div>
+      <ul>
+        <li><code class="inl">setuid()</code> = <b>Real UID까지 순간적으로 바꾸는</b> API.</li>
+        <li><code class="inl">setuid(0)</code> 으로 Real UID도 0으로 바꾸면 → Effective UID(0) == Real UID(0) 로 <b>같아진다.</b></li>
+        <li>그러면 안전한 셸 입장에서도 내부 검사가 통과되어 <b>루트 권한 셸을 허용할 수밖에 없다.</b></li>
+      </ul>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>정리: 한 방이 아니라 "거쳐서" 간다 = Return-Oriented<span class="imp-tag">중요</span><span class="pgbadge">p.41–42</span></h3>
+      <p>취약한 함수에서 바로 <code class="inl">system()</code>으로 점프하면 권한 상승이 안 되니, <b>시스템 함수로 리턴하기 전에 먼저 <code class="inl">setuid(0)</code>으로 리턴</b>한다. <code class="inl">setuid</code>도 libc 안에 있다.</p>
+      <div class="flow">
+        <span class="node bad">취약 함수 (overflow)</span>
+        <span class="arrow">ret→</span>
+        <span class="node hl">setuid(0)</span>
+        <span class="arrow">ret→</span>
+        <span class="node ok">system("/bin/sh")</span>
+        <span class="flow-label">거쳐야 할 함수가 더 있으면 리턴을 더 연쇄 → 이것이 Return-Oriented</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S5 ================= -->
+  <section class="section" id="s5">
+    <div class="sec-head">
+      <h2><span class="dot"></span>stack_rop.c &amp; 목표 · ebp 추적</h2>
+      <p>개정된 취약 프로그램으로 "같은 함수를 원하는 횟수만큼 호출"하는 메커니즘 분석.</p>
+    </div>
+
+    <div class="card">
+      <h3>개정된 취약 프로그램 stack_rop.c<span class="pgbadge">p.43</span></h3>
+      <pre><code><span class="c-pre">#include &lt;stdlib.h&gt;</span>
+<span class="c-pre">#include &lt;stdio.h&gt;</span>
+<span class="c-pre">#include &lt;string.h&gt;</span>
+
+<span class="c-type">int</span> <span class="c-fn">foo</span>(<span class="c-type">char</span> *str)
+{
+    <span class="c-type">char</span> buffer[<span class="c-num">100</span>];
+    <span class="c-type">unsigned int</span> *framep;
+
+    <span class="c-com">// Copy ebp into framep</span>
+    <span class="c-key">asm</span>(<span class="c-str">"movl %%ebp, %0"</span> : <span class="c-str">"=r"</span> (framep));
+
+    <span class="c-com">/* print out information for experiment purpose */</span>
+    <span class="c-fn">printf</span>(<span class="c-str">"Address of buffer[]:  0x%.8x\n"</span>, (<span class="c-type">unsigned</span>)buffer);
+    <span class="c-fn">printf</span>(<span class="c-str">"Frame Pointer value:  0x%.8x\n"</span>, (<span class="c-type">unsigned</span>)framep);
+
+    <span class="c-com">/* The following statement has a buffer overflow problem */</span>
+    <span class="c-fn">strcpy</span>(buffer, str);
+
+    <span class="c-key">return</span> <span class="c-num">1</span>;
+}
+
+<span class="c-com">// For the purpose of experiment</span>
+<span class="c-type">void</span> <span class="c-fn">bar</span>()
+{
+    <span class="c-key">static</span> <span class="c-type">int</span> i = <span class="c-num">0</span>;
+    <span class="c-fn">printf</span>(<span class="c-str">"The function bar() is invoked %d times!\n"</span>, ++i);
+}
+
+<span class="c-com">// For the purpose of experiment</span>
+<span class="c-type">void</span> <span class="c-fn">baz</span>(<span class="c-type">int</span> x)
+{
+    <span class="c-fn">printf</span>(<span class="c-str">"The value of baz()'s argument: 0x%.8X\n"</span>, x);
+}
+
+<span class="c-type">int</span> <span class="c-fn">main</span>(<span class="c-type">int</span> argc, <span class="c-type">char</span> **argv)
+{
+    <span class="c-type">char</span> str[<span class="c-num">2000</span>];
+    <span class="c-type">FILE</span> *badfile;
+
+    <span class="c-type">char</span> *shell = (<span class="c-type">char</span> *)<span class="c-fn">getenv</span>(<span class="c-str">"MYSHELL"</span>);
+    <span class="c-key">if</span>(shell){
+        <span class="c-fn">printf</span>(<span class="c-str">"The '%s' string's address: 0x%.8x\n"</span>, shell,
+            (<span class="c-type">unsigned int</span>)shell);
+    }
+
+    badfile = <span class="c-fn">fopen</span>(<span class="c-str">"badfile"</span>, <span class="c-str">"r"</span>);
+    <span class="c-fn">fread</span>(str, <span class="c-key">sizeof</span>(<span class="c-type">char</span>), <span class="c-num">2000</span>, badfile);
+    <span class="c-fn">foo</span>(str);
+
+    <span class="c-fn">printf</span>(<span class="c-str">"Returned Properly\n"</span>);
+    <span class="c-key">return</span> <span class="c-num">1</span>;
+}</code></pre>
+    </div>
+
+    <div class="card">
+      <h3>프로그램 구조 읽기<span class="pgbadge">p.43</span></h3>
+      <ul>
+        <li><b>main</b>: MYSHELL 환경변수 주소 출력 → badfile 읽어 <code class="inl">foo()</code>로 넘김.</li>
+        <li><b>foo() = 취약 함수</b>: buffer 하나 + unsigned int 포인터 framep(프레임 포인터). <code class="inl">asm</code>으로 C 코드 안에 어셈블리를 넣어 현재 <b>ebp를 framep에 복사</b>. buffer·EBP 값을 printf로 찍고 → <code class="inl">strcpy</code>에서 <b>오버플로 발생.</b></li>
+        <li><b>bar()</b>·<b>baz()</b>는 main에서 명시적으로 호출되지 <b>않는다.</b> main은 foo만 호출 → foo에서 오버라이트를 일으켜 bar/baz를 호출시키는 예제.</li>
+      </ul>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>목표: bar()를 여러 번 호출 + static int의 의미<span class="imp-tag">중요</span><span class="pgbadge">p.44</span></h3>
+      <p>첫 목표는 <b>bar()를 여러 번 익스큐션</b>시키는 것. bar()의 로컬 변수 <code class="inl">i</code>는 그냥 int가 아니라 <b>static int</b>.</p>
+      <ul>
+        <li>static 변수: 로컬 변수이지만 그 값을 <b>누적해서 기억</b>한다.</li>
+        <li>bar()의 스택 프레임은 호출 때 생기고 리턴되면 사라지지만, <code class="inl">static int i</code>는 <b>데이터 세그먼트</b>에 있어 함수가 리턴돼도 값이 유지된다.</li>
+        <li>그래서 호출될 때마다 "몇 번째 호출인지"를 찍을 수 있다. <code class="inl">++i</code>(전위)는 해당 라인 실행 <b>직전</b>에 1 증가(후위 <code class="inl">i++</code>는 실행 후 증가).</li>
+      </ul>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>ebp 값 추적 (에필로그 → 프롤로그)<span class="imp-tag">시험</span><span class="pgbadge">p.45</span></h3>
+      <p>A(foo)에서 B(bar)로 넘어갈 때 ebp가 X에서 어떻게 변하는지 추적한다.</p>
+      <table class="stacktbl">
+        <tr><th></th><th>Instructions</th><th>esp</th><th>ebp (X)</th><th>memory</th></tr>
+        <tr><td class="lab">foo()'s</td><td>mov ebp, esp</td><td>X</td><td class="hl">X</td><td></td></tr>
+        <tr><td class="lab">epilogue</td><td>pop ebp</td><td>X+4</td><td>Y = *X</td><td></td></tr>
+        <tr><td class="lab"></td><td>ret</td><td>X+8</td><td>Y</td><td></td></tr>
+        <tr><td class="lab">bar()'s</td><td>push ebp</td><td>X+4</td><td>Y</td><td>*(X+4) = Y</td></tr>
+        <tr><td class="lab">prologue</td><td>mov esp, ebp</td><td>X+4</td><td class="hl">X+4</td><td></td></tr>
+      </table>
+      <p>리턴 어드레스는 현재 ebp가 X일 때 <b>X+4 위치</b>. 여기에 bar()의 시작 주소를 오버라이트한다.</p>
+    </div>
+  </section>
+
+  <!-- ================= S6 ================= -->
+  <section class="section" id="s6">
+    <div class="sec-head">
+      <h2><span class="dot"></span>함수 체이닝 — 인자가 없는 경우 (bar)</h2>
+      <p>인자 없는 함수는 리턴 어드레스를 연달아 적기만 하면 된다 — 쉬운 경우.</p>
+    </div>
+
+    <div class="card">
+      <h3>bar() 주소를 연달아 쌓기<span class="pgbadge">p.46</span></h3>
+      <p>리턴 어드레스 위치(X+4)부터 위로 <b>bar()의 시작 주소를 원하는 횟수만큼 연달아</b> 적는다.</p>
+      <div class="mem">
+        <div class="row"><span class="adr">⋯</span><span class="val pad">⋯</span></div>
+        <div class="row"><span class="adr"></span><span class="val ret">Address of bar()</span></div>
+        <div class="row"><span class="adr"></span><span class="val ret">Address of bar()</span></div>
+        <div class="row"><span class="adr">X + 8</span><span class="val ret">Address of bar()</span></div>
+        <div class="row"><span class="adr">X + 4</span><span class="val ret">Address of bar()</span></div>
+        <div class="row"><span class="adr">X</span><span class="val ebp">ebp for foo()</span></div>
+        <div class="row"><span class="adr">⋯</span><span class="val pad">⋯</span></div>
+      </div>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>왜 이렇게 되면 반복 호출되나 — 에필로그/프롤로그 반복<span class="imp-tag">중요</span><span class="pgbadge">p.46</span></h3>
+      <p>각 bar()가 끝나며 <b>에필로그(leave·ret)</b>를 수행하면, ESP가 한 칸씩 올라가며 바로 위에 적어둔 다음 bar() 주소로 EIP가 넘어간다.</p>
+      <ul>
+        <li><b>ret</b> ≈ <code class="inl">pop EIP</code> → 다음 칸의 주소로 EIP 이동.</li>
+        <li>다음 bar() 진입 → <b>프롤로그</b>(push ebp / mov esp,ebp) → 본체(printf) → 다시 <b>에필로그</b>(leave/pop ebp → ret).</li>
+        <li>이 에필로그·프롤로그가 반복되며 쌓아둔 주소값으로 EIP가 계속 넘어간다.</li>
+      </ul>
+      <p class="pre-cap">실행 결과: "The function bar() is invoked 1 times!" … "10 times!" — static int 덕분에 호출 횟수가 누적 출력.</p>
+    </div>
+
+    <div class="card">
+      <h3>핵심 제약 — strcpy 오버라이트는 "딱 한 번"<span class="pgbadge">p.43, 46</span></h3>
+      <p>오버라이트를 일으키는 <code class="inl">strcpy</code>는 <b>딱 한 번만</b> 일어난다. 그 원타임(one-time)에 badfile을 잘 구축해 리턴 어드레스를 연달아 써두어야 한다.</p>
+      <p>bar()처럼 <b>인자가 없는 함수를 멀티플 호출</b>하는 것은 어렵지 않다 — 리턴 어드레스를 원하는 횟수만큼 이어 적으면 그만큼 호출된다.</p>
+    </div>
+  </section>
+
+  <!-- ================= S7 ================= -->
+  <section class="section" id="s7">
+    <div class="sec-head">
+      <h2><span class="dot"></span>함수 체이닝 — 인자가 있는 경우 (baz) ★ Finding Room</h2>
+      <p>진짜 어려운 부분. 인자 있는 함수를 원하는 횟수만큼 호출하기.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>왜 baz는 어려운가 — 파라미터 위치 충돌<span class="imp-tag">시험</span><span class="pgbadge">p.47</span></h3>
+      <p>baz는 bar와 달리 <b>인자(파라미터)</b>를 갖는다. Return-to-libc에서 확인했듯, 함수의 파라미터 위치는 <b>그 함수의 ebp + 8</b> (4바이트 리턴주소 + 4바이트 old ebp 위).</p>
+      <p>예: baz를 인자 <code class="inl">1</code>로 10번 호출하고 싶다. 리턴주소(baz 시작주소) 위에 파라미터를 적고, 그 위에 또 baz 시작주소를 적는 식으로 쌓으면?</p>
+      <div class="keyq">
+        <div class="q">결과는?</div>
+        <div class="a"><b>안 된다 — 다 무너진다.</b> 머릿속으로 시뮬레이션하면 원하는 대로 안 된다. 인자가 2개·3개면 더 깨진다. strcpy는 한 번만 일어나므로 이후 상황을 전부 예측해 <b>한 번에 구축</b>해야 해서 더 챌린지한 문제가 된다.</div>
+      </div>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>해결책 ① Finding Room — 스택 프레임을 넉넉히 확보<span class="imp-tag">중요</span><span class="pgbadge">p.48</span></h3>
+      <p>스택 프레임을 나누는 기준은 레지스터 <b>EBP(프레임 포인터)</b>. baz가 호출될 때마다 <b>스택 프레임을 겹치지 않게 충분히 확보</b>하면 된다.</p>
+      <ul>
+        <li>에필로그의 <code class="inl">pop ebp</code>로 old ebp 값이 EBP에 들어간다. 그런데 이 <b>old ebp 값은 버퍼 아래부터 올려 쓰는 오버라이트 범위 안</b>이므로 <b>공격자가 정할 수 있다.</b></li>
+        <li>현재 위치가 X임을 알면, old EBP에 <code class="inl">X+100</code>처럼 넉넉한 값을 넣는다. → <code class="inl">pop ebp</code> 시 EBP가 저 위로 멀리 간다.</li>
+        <li>그 위에 다음 프레임(old ebp=X+100 → 리턴주소 → 인자)을 배치 → 두 스택 프레임이 <b>간섭하지 않는다.</b></li>
+        <li>다음은 <code class="inl">X+200</code> … 이렇게 시작점을 우리가 컨트롤하니 넉넉히 주면 <b>원하는 횟수만큼 baz 호출 + 인자 지정</b>이 가능.</li>
+      </ul>
+      <p class="pre-cap">슬라이드 제목 "Finding room on the stack for arguments" = 인자를 위한 room(공간)을 만들어 주자. 이 Y(=프레임 시작) 값을 우리 손으로 넉넉히 준다.</p>
+    </div>
+
+    <div class="card">
+      <h3>그래도 남는 문제 — 프롤로그가 EBP를 되돌린다<span class="pgbadge">p.49, 50</span></h3>
+      <p>넉넉히 EBP를 세팅해 놓아도, baz 진입 시 <b>프롤로그</b>(push ebp / mov esp,ebp)가 EBP를 다시 아래로 끌어내린다. 그러면 <code class="inl">ebp+8</code>에서 참조하는 인자가 <b>내가 세팅한 위치가 아닌 엉뚱한(쓰레기) 데이터</b>가 된다.</p>
+      <p class="pre-cap">즉 프레임은 넉넉히 확보했지만, 프롤로그가 EBP를 원복시켜 인자 참조 위치가 어긋남 → "뭔가 잘못됐다".</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>해결책 ② 함수 프롤로그를 스킵하자<span class="imp-tag">중요</span><span class="pgbadge">p.49</span></h3>
+      <p>문제의 원인이 <b>프롤로그가 EBP를 되돌리는 것</b>이니, baz의 <b>프롤로그를 건너뛰고(skip)</b> 함수 시작 주소가 아니라 <b>프롤로그 다음 명령 주소</b>로 리턴시킨다.</p>
+      <p>그러면 내가 넉넉히 세팅한 EBP(X+100, X+200 …)가 유지되고, <code class="inl">ebp+8</code>이 내가 배치한 인자를 정확히 가리킨다.</p>
+      <pre><code>        ... Next frame ...
+        B()'s 2nd argument
+        B()'s 1st argument
+        Address of C()
+        Z = Y + 32          <span class="c-com">&lt;- ebp = Y</span>
+        ...
+        A()'s 2nd argument
+        A()'s 1st argument
+        Address of B()
+        Y = X + 32          <span class="c-com">&lt;- ebp = X</span>
+        ...</code></pre>
+      <p class="pre-cap">각 프레임마다 old ebp 자리에 넉넉한 값(Y=X+32, Z=Y+32 …)을 심어 프레임을 벌려 두고, 프롤로그를 스킵해 그 EBP가 유지되게 한다.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>The Reality — "No prologue" (프롤로그가 없는 함수도 있다)<span class="sup-tag">부연</span></h3>
+      <p>gdb로 disassemble해 보면, baz 같은 일반 함수는 <code class="inl">push ebp / mov ebp,esp</code> 프롤로그가 있다. 반면 <code class="inl">printf</code> 같은 일부 라이브러리 함수는 진입부가 <code class="inl">call __x86.get_pc_thunk.ax</code> / <code class="inl">add eax, ...</code> 형태로, <b>통상적 프롤로그가 없다(No prologue).</b> 그래서 함수마다 "어디로 리턴시킬지(스킵 지점)"가 달라진다.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 9.4l6.9-.6z"/></svg>이 차시 이해 포인트 요약<span class="imp-tag">시험</span><span class="pgbadge">p.44–49</span></h3>
+      <ul>
+        <li>인자 <b>없는</b> 함수(bar): 리턴주소를 연달아 적기만 하면 됨 (쉬움).</li>
+        <li>인자 <b>있는</b> 함수(baz): 파라미터 위치(ebp+8) 충돌 → 그냥 쌓으면 무너짐 (어려움, 핵심).</li>
+        <li>① <b>Finding Room</b>: old ebp를 X+100, X+200…으로 넉넉히 줘 프레임을 겹치지 않게 확보.</li>
+        <li>② <b>프롤로그 스킵</b>: 프롤로그가 EBP를 되돌리는 문제를 피해 세팅한 EBP 유지.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= S8 부연설명 ================= -->
+  <section class="section" id="s8">
+    <div class="sec-head">
+      <h2><span class="dot" style="background:var(--blue)"></span>부연설명</h2>
+      <p>강의에 직접 나오지 않았지만 이해를 돕는 배경 지식.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>Return-to-libc → ROP 발전 관계<span class="sup-tag">부연</span></h3>
+      <p>Return-to-libc는 "libc 함수 1개(주로 system)"로 리턴하는 공격이다. ROP는 이를 일반화해 함수 여러 개 또는 <b>가젯(gadget, ret로 끝나는 짧은 코드 조각)</b>을 ret로 연쇄한다. 이 차시의 "setuid(0)→system()" 체인과 "bar/baz 반복 호출"이 바로 ROP의 함수 단위 체이닝 개념이다.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>inline assembly: <code class="inl">asm("movl %%ebp, %0" : "=r"(framep))</code><span class="sup-tag">부연</span></h3>
+      <p>C 코드 안에 어셈블리를 직접 넣는 GCC 확장 문법. 여기서는 현재 <b>EBP 레지스터 값을 C 변수 framep에 복사</b>해, 실험 중 프레임 포인터 위치를 눈으로 확인하는 용도다. <code class="inl">%%ebp</code>의 <code class="inl">%%</code>는 asm 템플릿에서 레지스터를 뜻하는 이스케이프.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>Real UID vs Effective UID (복습)<span class="sup-tag">부연</span></h3>
+      <div class="grid">
+        <div class="gcell"><div class="gh">Real UID (RUID)</div><p>프로세스를 <b>실제로 실행한 사용자</b>의 ID. 누가 띄웠는가.</p></div>
+        <div class="gcell"><div class="gh">Effective UID (EUID)</div><p>현재 <b>권한 판정에 쓰이는</b> ID. Set-UID 프로그램에선 파일 소유자(루트=0)로 올라간다.</p></div>
+      </div>
+      <p>bash/dash는 <b>EUID ≠ RUID</b>(권한을 임시로 빌린 상태)로 실행되면 안전을 위해 권한을 떨어뜨린다. <code class="inl">setuid(0)</code>이 RUID까지 0으로 맞춰 이 방어를 무력화한다.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>leave / ret 복습<span class="sup-tag">부연</span></h3>
+      <p><code class="inl">leave</code> = <code class="inl">mov esp, ebp</code> + <code class="inl">pop ebp</code> (스택 프레임 해제). <code class="inl">ret</code> = <code class="inl">pop eip</code>(스택 top의 주소로 복귀). 함수 체이닝은 이 에필로그 동작을 이용해, 쌓아 둔 주소들로 EIP를 차례로 넘긴다. (슬라이드 p.54에서 leave·ret를 이용한 체이닝으로 더 일반화됨.)</p>
+    </div>
+
+    <div class="card blue">
+      <h3>시험 안내<span class="sup-tag">부연</span></h3>
+      <p>강의 말미 공지: <b>화요일 시험</b>. 오늘(14주차1)까지 내용 + 다음 5일자 수업 내용까지 포함되므로, 오늘 분량 복습 후 다음 수업을 듣고 시험을 치면 된다.</p>
+    </div>
+  </section>
+
+  <footer>
+    시스템보안 14주차1 · Ch 8 Control Hijacking Attacks (ROP) · 강의녹음 재구성 (ch8_control_hijacking_v1.pdf p.38–51 기준)
+  </footer>
+</div>
+
+<script>
+  (function(){
+    var tabs = document.querySelectorAll('.tab');
+    var secs = document.querySelectorAll('.section');
+    tabs.forEach(function(t){
+      t.addEventListener('click', function(){
+        var id = t.getAttribute('data-sec');
+        tabs.forEach(function(x){x.classList.remove('active')});
+        secs.forEach(function(x){x.classList.remove('active')});
+        t.classList.add('active');
+        var el = document.getElementById(id);
+        if(el) el.classList.add('active');
+        window.scrollTo({top:0,behavior:'smooth'});
+      });
+    });
+  })();
+</script>
+</body>
+</html>
