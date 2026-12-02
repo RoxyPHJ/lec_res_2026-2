@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>컴퓨터네트워크 13주차 2차시 — ARP · DHCP · NAT · ICMP · IPv6 · 터널링</title>
+<style>
+:root{
+  --surface-0:#f4f3ee; --surface-1:#faf9f5; --surface-2:#ffffff; --surface-3:#f0eee7;
+  --text-primary:#1f1e1d; --text-secondary:#56544f; --text-muted:#8a877f;
+  --border:rgba(31,30,29,.12); --border-strong:rgba(31,30,29,.24);
+  --accent:#185FA5; --accent-soft:#E6F1FB; --accent-line:#4a8dcf;
+  --amber:#9a6a00; --amber-bg:#fdf5e3; --amber-border:#e8c766; --amber-accent:#c98a00;
+  --blue:#1f5fa8; --blue-bg:#eaf2fb; --blue-border:#9cc2e8;
+  --rose:#b03a52; --rose-bg:#fcebee; --rose-border:#e8a6b3;
+  --green:#2f7d52; --green-bg:#e8f5ec; --green-border:#9fd2b2;
+  --mono:'SF Mono','Menlo','Consolas','Noto Sans KR',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-0:#1a1918; --surface-1:#222120; --surface-2:#2a2927; --surface-3:#323230;
+    --text-primary:#ece9e1; --text-secondary:#b4b2a9; --text-muted:#86847c;
+    --border:rgba(255,255,255,.11); --border-strong:rgba(255,255,255,.22);
+    --accent:#85B7EB; --accent-soft:#0c2b4d; --accent-line:#3f7cb8;
+    --amber:#f0c66b; --amber-bg:#352a12; --amber-border:#6b5520; --amber-accent:#f0c66b;
+    --blue:#8fbdf0; --blue-bg:#122942; --blue-border:#2d4e74;
+    --rose:#eca3b2; --rose-bg:#3a1f26; --rose-border:#6e3c47;
+    --green:#8fd2a8; --green-bg:#15301f; --green-border:#2f5e40;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--surface-0);color:var(--text-primary);font-family:var(--sans);line-height:1.68;font-size:15px;-webkit-text-size-adjust:100%}
+.wrap{max-width:860px;margin:0 auto;padding:1.6rem 1.1rem 4rem}
+
+.src{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin:0 0 6px;letter-spacing:.01em}
+header h1{font-size:23px;font-weight:650;margin:0 0 6px;line-height:1.3;letter-spacing:-.01em}
+header .desc{font-size:13.5px;color:var(--text-secondary);margin:0 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:11.5px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-secondary)}
+.chip.k{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+
+.tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:4px;margin:18px 0 22px;padding:6px;background:var(--surface-1);border:1px solid var(--border);border-radius:14px;backdrop-filter:blur(8px)}
+.tab{flex:1 1 auto;min-width:fit-content;border:0;background:transparent;color:var(--text-secondary);font-family:inherit;font-size:12.8px;font-weight:550;padding:8px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.14s;display:flex;align-items:center;gap:6px;justify-content:center}
+.tab:hover{background:var(--surface-3);color:var(--text-primary)}
+.tab.active{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(24,95,165,.3)}
+.tab .tnum{font-family:var(--mono);font-size:11px;opacity:.65}
+.tab.active .tnum{opacity:.85}
+
+.panel{display:none;animation:fade .25s ease}
+.panel.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.phead{display:flex;align-items:flex-start;gap:12px;margin:0 0 16px}
+.phead .pn{flex:none;width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-family:var(--mono);font-size:15px}
+.phead h2{font-size:18.5px;margin:2px 0 2px;font-weight:650;line-height:1.3}
+.phead .pg{font-size:11.5px;color:var(--text-muted);font-family:var(--mono)}
+
+.card{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin:0 0 14px}
+.card h3{font-size:15px;margin:0 0 10px;font-weight:620;display:flex;align-items:center;gap:8px}
+.card p{margin:0 0 10px}.card p:last-child{margin-bottom:0}
+.card ul{margin:6px 0 10px;padding-left:2px;list-style:none}
+.card ul li{position:relative;padding-left:20px;margin:7px 0}
+.card ul li::before{content:"";position:absolute;left:4px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--accent-line)}
+.card ul li:last-child{margin-bottom:0}
+b,strong{color:var(--text-primary);font-weight:650}
+
+.card.imp{background:var(--amber-bg);border-color:var(--amber-border)}
+.card.imp h3{color:var(--amber)}
+.card.imp ul li::before{background:var(--amber-accent)}
+.star{flex:none;width:17px;height:17px;color:var(--amber-accent)}
+.badge-exam{font-size:10.5px;font-weight:700;font-family:var(--mono);color:#fff;background:var(--amber-accent);padding:2px 7px;border-radius:6px;margin-left:auto;letter-spacing:.03em}
+
+.card.note{background:var(--blue-bg);border-color:var(--blue-border)}
+.card.note h3{color:var(--blue)}
+.card.note ul li::before{background:var(--blue)}
+.note-tag{font-size:10.5px;font-weight:700;font-family:var(--mono);color:var(--blue);border:1px solid var(--blue-border);padding:1px 7px;border-radius:6px;margin-left:auto}
+
+/* per-card page tag */
+.cpg{display:inline-block;font-family:var(--mono);font-size:10.5px;color:var(--text-muted);background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:1px 8px;margin:0 0 9px}
+.card.imp .cpg,.card.note .cpg{background:transparent}
+
+.lead{font-size:15.5px;color:var(--text-primary);margin:0 0 12px}
+.muted{color:var(--text-secondary)}
+.tag{display:inline-block;font-size:11px;font-family:var(--mono);padding:1px 7px;border-radius:6px;background:var(--surface-3);border:1px solid var(--border);color:var(--text-secondary);white-space:nowrap}
+.tag.tcp{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.tag.udp{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-border)}
+.tag.icmp{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+.tag.rose{color:var(--rose);background:var(--rose-bg);border-color:var(--rose-border)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 2px}
+.mini{background:var(--surface-1);border:1px solid var(--border);border-radius:11px;padding:13px 14px}
+.mini .mt{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px}
+.mini .mv{font-size:14.5px;font-weight:600}
+.mini .ms{font-size:12.5px;color:var(--text-secondary);margin-top:3px}
+
+.formula{background:var(--surface-1);border:1px dashed var(--border-strong);border-radius:12px;padding:16px 18px;margin:10px 0;text-align:center;font-family:var(--mono);font-size:14px;overflow-x:auto}
+.formula .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 4px}
+.formula .frac .num{border-bottom:1.5px solid var(--text-secondary);padding:0 8px 2px}
+.formula .frac .den{padding:2px 8px 0}
+.formula .res{color:var(--accent);font-weight:700}
+.formula .step{display:block;margin:4px 0;color:var(--text-secondary);font-size:13px}
+
+.diag{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;margin:10px 0 4px;overflow-x:auto}
+.diag svg{display:block;width:100%;height:auto;min-width:480px}
+.cap{font-size:12px;color:var(--text-muted);text-align:center;margin-top:6px}
+text{font-family:var(--sans)}
+
+/* data table */
+.dtbl{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px;overflow:hidden;border-radius:10px}
+.dtbl th,.dtbl td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:middle}
+.dtbl th{background:var(--surface-3);font-weight:620;font-size:12.5px}
+.dtbl td.m,.dtbl th.m{font-family:var(--mono);font-size:12px;letter-spacing:-.02em}
+.dtbl td.c{text-align:center;font-family:var(--mono);font-weight:650}
+.if0{color:var(--accent)}.if1{color:var(--green)}.if2{color:var(--amber)}.if3{color:var(--rose)}
+
+/* bitfield header */
+.bf{display:flex;flex-direction:column;gap:3px;margin:10px 0 4px;font-family:var(--mono);font-size:11.5px}
+.bfrow{display:flex;gap:3px}
+.bfcell{background:var(--surface-1);border:1px solid var(--border);border-radius:6px;padding:7px 4px;text-align:center;line-height:1.3;display:flex;flex-direction:column;justify-content:center;min-height:46px}
+.bfcell .bn{font-size:10px;color:var(--text-muted)}
+.bfcell.hl{background:var(--amber-bg);border-color:var(--amber-border);color:var(--amber)}
+.bfcell.ip{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.bfcell.frag{background:var(--blue-bg);border-color:var(--blue-border);color:var(--blue)}
+
+/* fragment blocks */
+.frags{display:flex;flex-direction:column;gap:9px;margin:10px 0 4px}
+.fblock{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.fblock .fh{display:flex;flex-wrap:wrap;gap:0;font-family:var(--mono);font-size:12px}
+.fblock .fh span{flex:1 1 auto;padding:6px 8px;text-align:center;border-right:1px solid var(--border);border-bottom:1px solid var(--border);min-width:90px}
+.fblock .fh span:last-child{border-right:0}
+.fblock .fh span b{display:block;font-size:10.5px;color:var(--text-muted);font-weight:500}
+.fblock.orig .fh{background:var(--surface-3)}
+.fblock.last{border-color:var(--amber-border)}
+.fbtag{font-size:11px;font-family:var(--mono);color:var(--text-muted);padding:4px 10px 0}
+
+.footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);text-align:center}
+@media(max-width:560px){
+  .wrap{padding:1.2rem .8rem 3rem}
+  header h1{font-size:20px}
+  .tab{font-size:12px;padding:7px 8px}
+  .card{padding:15px 15px}
+  .bf{font-size:10px}
+  .fblock .fh span{min-width:70px}
+}
+</style>
+</head>
+<body>
+<style>
+.seq{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+.msg{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;background:var(--surface-1);border:1px solid var(--border);border-radius:11px;padding:11px 13px}
+.msg .no{width:28px;height:28px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-family:var(--mono);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+.msg .mh{font-weight:650;font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.msg .md{font-family:var(--mono);font-size:12px;color:var(--text-secondary);margin-top:4px;line-height:1.6}
+.msg.bc .no{background:var(--rose-bg);color:var(--rose)}
+.msg.uc .no{background:var(--green-bg);color:var(--green)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
+.flow .fb{background:var(--surface-1);border:1px solid var(--border);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:550}
+.flow .fb.hl{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.flow .fb.bad{background:var(--rose-bg);color:var(--rose);border-color:var(--rose-border)}
+.flow .ar{color:var(--text-muted);font-family:var(--mono)}
+pre.code{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;overflow-x:auto;margin:8px 0;line-height:1.55}
+.tag.bc{color:var(--rose);background:var(--rose-bg);border-color:var(--rose-border)}
+.tag.uc{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+</style>
+<div class="wrap">
+<header>
+  <p class="src">강의자료 : 제4장 (Chap 4. Network Layer · 데이터평면) · p.17, p.21 ~ p.35</p>
+  <h1>ARP · DHCP · NAT · ICMP · IPv6 · 터널링</h1>
+  <p class="desc">컴퓨터네트워크 &nbsp;|&nbsp; 13주차 2차시</p>
+  <div class="chips">
+    <span class="chip k">ARP 요청/응답</span>
+    <span class="chip">ARP 스푸핑</span>
+    <span class="chip k">DHCP 4단계</span>
+    <span class="chip">NAT 변환 테이블</span>
+    <span class="chip">포트포워딩·DMZ·UPnP·Relay</span>
+    <span class="chip">ICMP</span>
+    <span class="chip">IPv6 40B 헤더</span>
+    <span class="chip">터널링·VPN</span>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-i="0"><span class="tnum">01</span>ARP</button>
+  <button class="tab" data-i="1"><span class="tnum">02</span>ARP 실습·스푸핑</button>
+  <button class="tab" data-i="2"><span class="tnum">03</span>DHCP</button>
+  <button class="tab" data-i="3"><span class="tnum">04</span>DHCP 4단계</button>
+  <button class="tab" data-i="4"><span class="tnum">05</span>NAT</button>
+  <button class="tab" data-i="5"><span class="tnum">06</span>NAT 통과</button>
+  <button class="tab" data-i="6"><span class="tnum">07</span>ICMP</button>
+  <button class="tab" data-i="7"><span class="tnum">08</span>IPv6</button>
+  <button class="tab" data-i="8"><span class="tnum">09</span>터널링</button>
+</nav>
+
+<!-- ============ 0 : ARP ============ -->
+<section class="panel active" data-i="0">
+  <div class="phead"><div class="pn">1</div><div>
+    <h2>ARP — IP 주소로 MAC 주소를 알아내기</h2>
+    <div class="pg">제4장 · p.17, p.21</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.17</div>
+    <h3>"같은 서브넷에 있다"의 의미</h3>
+    <p>같은 서브넷 안의 호스트끼리는 <b>라우터를 거치지 않고</b> 직접 데이터를 주고받을 수 있다. 예를 들어 윈도우에서 파일 공유를 켜 두면 같은 서브넷의 다른 PC가 그 파일을 받아 가거나 출력할 수 있다(물론 보안 문제는 남는다).</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.21</div>
+    <h3>A → B로 IP 패킷을 보내려면 필요한 주소 4가지</h3>
+    <p>IP 패킷은 결국 링크 계층의 프레임에 실려 간다. 그래서 IP 주소 두 개와 MAC 주소 두 개가 모두 있어야 한다.</p>
+    <table class="dtbl">
+      <tr><th>주소</th><th>알고 있나?</th><th>이유</th></tr>
+      <tr><td>송신 IP</td><td class="c if1">O</td><td>내 주소</td></tr>
+      <tr><td>수신 IP</td><td class="c if1">O</td><td>접속하려면 상대가 어떻게든 알려 줘야 함(공개된 주소)</td></tr>
+      <tr><td>송신 MAC</td><td class="c if1">O</td><td>내 이더넷 카드의 주소</td></tr>
+      <tr><td>수신 MAC</td><td class="c if3">X</td><td>상대 랜카드에 박힌 <b>48비트</b> 주소 → 알 방법이 없음</td></tr>
+    </table>
+    <p class="muted" style="margin-top:10px">→ 모르는 <b>수신 MAC 주소</b>를 알아내는 프로토콜이 ARP다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.21</div>
+    <h3>ARP 동작 — 요청은 브로드캐스트, 응답은 유니캐스트</h3>
+    <div class="seq">
+      <div class="msg bc"><div class="no">1</div><div>
+        <div class="mh">ARP Request <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">"이 IP 주소를 가진 단말의 MAC 주소를 원한다"<br>누가 그 IP를 가졌는지 모르므로 모든 단말에 뿌린다.</div></div></div>
+      <div class="msg"><div class="no">2</div><div>
+        <div class="mh">각 단말이 열어 보고 확인</div>
+        <div class="md">"내가 이 IP 주소를 가지고 있나?" → 해당되는 단말만 응답</div></div></div>
+      <div class="msg uc"><div class="no">3</div><div>
+        <div class="mh">ARP Reply <span class="tag uc">유니캐스트</span></div>
+        <div class="md">해당 단말이 자기 MAC 주소를 요청자에게만 알려 준다.</div></div></div>
+      <div class="msg"><div class="no">4</div><div>
+        <div class="mh">이제 프레임에 MAC 주소를 붙여 전송</div>
+        <div class="md">링크 계층 헤더에 수신 MAC을 채워 해당 단말로 패킷 전달</div></div></div>
+    </div>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.21</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>ARP 한 줄 정의<span class="badge-exam">강조</span></h3>
+    <p><b>IP 주소와 MAC 주소의 대응 관계를 네트워크를 통해 알아내는 프로토콜.</b> 강의자료 표현으로는 "논리적인 주소(IP)를 물리적인 주소(MAC)로 맵핑".</p>
+  </div>
+</section>
+
+<!-- ============ 1 : ARP lab & spoofing ============ -->
+<section class="panel" data-i="1">
+  <div class="phead"><div class="pn">2</div><div>
+    <h2>Wireshark로 본 ARP · ARP 스푸핑</h2>
+    <div class="pg">제4장 · p.21 (강의 중 실습)</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.21 · 실습</div>
+    <h3>실습: 게이트웨이 MAC 주소 묻기</h3>
+    <p>관리자 모드로 ARP 캐시를 지운 뒤 Wireshark로 캡처했다. 캐시가 비자 PC가 곧바로 게이트웨이 MAC을 다시 물어본다.</p>
+    <div class="seq">
+      <div class="msg bc"><div class="no">Q</div><div>
+        <div class="mh">ARP Request <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">Sender : 10.80.79.247 (이 PC, Gigabyte 랜카드) + 자기 MAC<br>Target : 10.80.79.254 (라우터 인터페이스 = 게이트웨이)<br>Target MAC : 00:00:00:00:00:00 ← "모른다"는 뜻<br>의미: "10.80.79.254가 누구냐? 10.80.79.247한테 답해 달라"</div></div></div>
+      <div class="msg uc"><div class="no">R</div><div>
+        <div class="mh">ARP Reply <span class="tag uc">유니캐스트</span></div>
+        <div class="md">Sender : 10.80.79.254, MAC 38:…로 시작 (Cisco 라우터)<br>Target : 10.80.79.247 (요청했던 PC)<br>의미: "254의 MAC 주소는 38:…이다"</div></div></div>
+    </div>
+    <p class="muted" style="margin-top:10px">평소에는 게이트웨이 MAC을 캐시에 갖고 있어서 이 과정이 안 보인다. 지우자마자 다시 받아 와 보관하기 때문에 통신이 끊기지 않는다.</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.21</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>ARP는 해킹에서 "굉장히 중요한 패킷"<span class="badge-exam">강조</span></h3>
+    <p>해커가 ARP 응답을 조작해 <b>게이트웨이 MAC 자리에 자기 MAC</b>을 넣어 알려 주면, 게이트웨이로 가야 할 패킷이 해커에게 간다.</p>
+    <div class="flow">
+      <span class="fb">피해자 PC</span><span class="ar">→</span>
+      <span class="fb bad">해커 (가짜 "게이트웨이")</span><span class="ar">→</span>
+      <span class="fb">진짜 게이트웨이</span>
+    </div>
+    <ul>
+      <li>피해자는 게이트웨이에 보낸다고 생각하지만, 해커가 중간에서 내용을 보고 응답까지 해 준다.</li>
+      <li>서버와 가입자 사이에 끼어드는 <b>중간자 공격(MITM)</b>에 많이 쓰이며, 정보를 빼 가는 손쉬운 방법이 된다.</li>
+      <li>보안이 강화된 텔넷을 쓰라고 하는 것도 결국 이런 중간자 공격 때문이다.</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">부연</div>
+    <h3>ARP 스푸핑이 가능한 이유<span class="note-tag">부연설명</span></h3>
+    <ul>
+      <li>ARP에는 인증이 없어서, 단말은 받은 응답을 그대로 캐시에 반영한다.</li>
+      <li>"보안이 강화된 텔넷"은 보통 <b>SSH</b>를 말한다. 통신을 암호화하므로 중간에서 가로채도 내용을 읽기 어렵다.</li>
+      <li>윈도우에서 <code>arp -a</code>로 캐시 확인, 관리자 권한 <code>arp -d</code>로 삭제할 수 있다(강의 실습에서 지운 동작).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 2 : DHCP ============ -->
+<section class="panel" data-i="2">
+  <div class="phead"><div class="pn">3</div><div>
+    <h2>DHCP — IP 주소를 동적으로 할당받기</h2>
+    <div class="pg">제4장 · p.22 ~ p.23</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.22</div>
+    <h3>DHCP란</h3>
+    <p class="lead"><b>D</b>ynamic <b>H</b>ost <b>C</b>onfiguration <b>P</b>rotocol — 네트워크에 요청해서 IP 주소를 할당받는 프로토콜.</p>
+    <p>노트북이 Wi-Fi에 붙으면 DHCP로 아래를 한꺼번에 받아 온다.</p>
+    <div class="grid">
+      <div class="mini"><div class="mt">1</div><div class="mv">IP 주소</div></div>
+      <div class="mini"><div class="mt">2</div><div class="mv">게이트웨이 주소</div></div>
+      <div class="mini"><div class="mt">3</div><div class="mv">DNS 주소</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.22</div>
+    <h3>왜 관리가 중요한가</h3>
+    <ul>
+      <li>요즘은 사설 IP를 많이 써서 중요성이 조금 줄었지만, <b>공인 IP</b>를 쓸 때는 매우 중요하다.</li>
+      <li>IP 주소가 부족하므로 요청이 오면 빨리 할당하고, 안 쓰면 빨리 회수해야 한다(통합 관리).</li>
+      <li>사용 중에 갱신할 수 있어야 하고, 잠깐 쓰고 떠나는 모바일 사용자를 지원해야 한다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.22 ~ p.23</div>
+    <h3>2단계 vs 4단계</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">집 Wi-Fi 공유기</div><div class="mv">Request → Reply</div><div class="ms">DHCP 서버가 공유기 하나뿐이라 단순. 교수님이 Wireshark로 노트북을 확인해 보니 대부분 2단계였다.</div></div>
+      <div class="mini"><div class="mt">공항·역 등 공중망</div><div class="mv">Discover → Offer → Request → ACK</div><div class="ms">회사에서 장비로 테스트했을 때 공공장소 DHCP는 4단계로 이루어졌다.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 : DHCP 4 steps ============ -->
+<section class="panel" data-i="3">
+  <div class="phead"><div class="pn">4</div><div>
+    <h2>DHCP 4단계와 그 이유</h2>
+    <div class="pg">제4장 · p.22, p.24</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.24</div>
+    <h3>메시지 흐름 (DHCP 서버 223.1.2.5)</h3>
+    <div class="seq">
+      <div class="msg bc"><div class="no">1</div><div>
+        <div class="mh">DHCP Discover <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">src 0.0.0.0 : 68 → dest 255.255.255.255 : 67<br>yiaddr 0.0.0.0 · transaction ID 654<br>DHCP 서버를 찾는 단계. 아직 IP가 없음(0.0.0.0)</div></div></div>
+      <div class="msg bc"><div class="no">2</div><div>
+        <div class="mh">DHCP Offer <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">src 223.1.2.5 : 67 → dest 255.255.255.255 : 68<br>yiaddr <b>223.1.2.4</b> · ID 654 · lifetime 3600s<br>"너에게 줄 IP는 223.1.2.4다". 받는 쪽에 아직 IP가 없으니 브로드캐스트밖에 방법이 없다.</div></div></div>
+      <div class="msg bc"><div class="no">3</div><div>
+        <div class="mh">DHCP Request <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">src <b>0.0.0.0</b> : 68 → dest 255.255.255.255 : 67<br>yiaddr 223.1.2.4 · ID 655 · lifetime 3600s<br>제안받은 IP를 아직 쓰지 않고 다시 브로드캐스트한다 ← "이상한" 부분</div></div></div>
+      <div class="msg bc"><div class="no">4</div><div>
+        <div class="mh">DHCP ACK <span class="tag bc">브로드캐스트</span></div>
+        <div class="md">src 223.1.2.5 : 67 → dest 255.255.255.255 : 68<br>yiaddr 223.1.2.4 · ID 655 · lifetime 3600s<br>"네 IP는 223.1.2.4로 확정"</div></div></div>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div class="mini"><div class="mt">포트 68</div><div class="mv">DHCP 클라이언트</div></div>
+      <div class="mini"><div class="mt">포트 67</div><div class="mv">DHCP 서버</div></div>
+    </div>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.24</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>왜 2단계로 끝내지 않고 4단계인가?<span class="badge-exam">강조</span></h3>
+    <p>공중망에서는 IP 주소 풀이 <b>여러 DHCP 서버에 분산</b>되어 있다. 그래서 Discover 한 번에 <b>Offer가 여러 개</b> 올 수 있다.</p>
+    <ul>
+      <li>여러 서버가 같은 단말에 주소를 제안했으므로, 단말은 그중 <b>하나를 골라</b> 다시 요청(Request)해야 한다.</li>
+      <li>Request를 <b>브로드캐스트</b>하는 이유: 선택되지 않은 서버들에게 "당신 제안은 채택 안 됐다"고 알리기 위해서다. 그러면 그 서버들은 제안했던 주소를 다른 사람에게 쓸 수 있다.</li>
+      <li>선택된 서버는 "내 주소가 채택됐구나" 하고 그 주소를 사용 중으로 기록한 뒤 ACK를 보낸다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">강의 비유</div>
+    <h3>취업 오퍼에 비유하면</h3>
+    <div class="flow">
+      <span class="fb">10곳에 지원 (Discover)</span><span class="ar">→</span>
+      <span class="fb">2~3곳에서 오퍼 (Offer)</span><span class="ar">→</span>
+      <span class="fb hl">한 곳을 정해 "가겠다" (Request)</span><span class="ar">→</span>
+      <span class="fb">최종 확정 (ACK)</span>
+    </div>
+    <p class="muted">오퍼를 여러 개 받았다고 아무 회사에나 출근하는 게 아니라, 한 곳을 정해 의사를 밝혀야 하는 것과 같다.</p>
+  </div>
+</section>
+
+<!-- ============ 4 : NAT ============ -->
+<section class="panel" data-i="4">
+  <div class="phead"><div class="pn">5</div><div>
+    <h2>NAT — 사설 IP ↔ 공인 IP 변환</h2>
+    <div class="pg">제4장 · p.25 ~ p.27</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.25 ~ p.26</div>
+    <h3>왜 NAT가 필요한가</h3>
+    <ul>
+      <li>IPv4 주소는 부족하다 → 밖으로 나갈 때만 <b>공인 IP</b>, 내부에서는 <b>사설 IP</b>를 쓴다.</li>
+      <li>사설 IP는 외부(공공 인터넷)로 나갈 수 없으므로 경계에서 반드시 NAT(Network Address Translation)를 거친다.</li>
+      <li>학교·Wi-Fi 아래 단말은 대부분 사설 IP. 바뀌는 건 <b>소스 주소</b>다. 서버는 공인 IP를 쓴다.</li>
+      <li>단말마다 공인 IP를 주면 엄청 비싸다. 사설 IP는 거의 공짜로 마음껏 쓸 수 있다.</li>
+    </ul>
+    <table class="dtbl">
+      <tr><th>사설 IP 영역</th><th class="m">범위</th></tr>
+      <tr><td>10/8</td><td class="m">10.0.0.0 ~ 10.255.255.255</td></tr>
+      <tr><td>172.16/12</td><td class="m">172.16.0.0 ~ 172.31.255.255</td></tr>
+      <tr><td>192.168/16</td><td class="m">192.168.0.0 ~ 192.168.255.255</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.27</div>
+    <h3>NAT 변환 테이블 예시</h3>
+    <div class="seq">
+      <div class="msg"><div class="no">1</div><div><div class="mh">내부 호스트가 송신</div><div class="md">S: 10.0.0.1, 3345 → D: 128.119.40.186, 80</div></div></div>
+      <div class="msg"><div class="no">2</div><div><div class="mh">NAT 라우터가 소스 변환 + 테이블 기록</div><div class="md">S: <b>138.76.29.7, 5001</b> → D: 128.119.40.186, 80</div></div></div>
+      <div class="msg"><div class="no">3</div><div><div class="mh">응답이 공인 IP로 도착</div><div class="md">S: 128.119.40.186, 80 → D: 138.76.29.7, 5001</div></div></div>
+      <div class="msg"><div class="no">4</div><div><div class="mh">테이블을 보고 내부 주소로 되돌림</div><div class="md">S: 128.119.40.186, 80 → D: <b>10.0.0.1, 3345</b></div></div></div>
+    </div>
+    <table class="dtbl" style="margin-top:10px">
+      <tr><th>WAN side addr</th><th>LAN side addr</th></tr>
+      <tr><td class="m">138.76.29.7, 5001</td><td class="m">10.0.0.1, 3345</td></tr>
+      <tr><td class="m">138.76.29.7, 5002 …</td><td class="m">10.0.0.2, … </td></tr>
+    </table>
+    <p class="muted" style="margin-top:10px">공인 IP <b>하나</b>를 여러 사설 IP가 <b>포트 번호로 구분</b>해 나눠 쓴다. 이 맵핑은 자동으로 이루어진다.</p>
+  </div>
+</section>
+
+<!-- ============ 5 : NAT traversal ============ -->
+<section class="panel" data-i="5">
+  <div class="phead"><div class="pn">6</div><div>
+    <h2>NAT 통과 문제와 해결책 3가지</h2>
+    <div class="pg">제4장 · p.28 ~ p.30</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.28</div>
+    <h3>문제: 외부에서 내부 서버에 접속할 수 없다</h3>
+    <p>사설 IP는 우리끼리 쓰는 주소라 외부에서는 보이지 않는다. 외부에 보이는 건 <b>138.76.29.7</b>뿐이다.</p>
+    <p class="muted">졸업작품을 학교 안에서는 잘 테스트했는데 밖에서 접속이 안 되는 이유가 이것이다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.28</div>
+    <h3>해결 1 — 공유기 관리자 모드에서 테이블 설정</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">포트포워딩</div><div class="mv">1:1 정밀 맵핑</div><div class="ms">공인 IP:포트 → 내부 사설 IP:포트<br>예) 138.76.29.7:2500 → 10.0.0.1:25000. 가장 일반적.</div></div>
+      <div class="mini"><div class="mt">DMZ</div><div class="mv">범위 지정</div><div class="ms">IP 주소와 포트 범위를 통째로 특정 단말에 할당</div></div>
+      <div class="mini"><div class="mt">Twin IP</div><div class="mv">MAC 주소로 지정</div><div class="ms">외부에서 들어오는 패킷을 특정 단말로 전부 보냄</div></div>
+    </div>
+    <p class="muted" style="margin-top:10px">웹서버라면 포트 80(HTTPS는 443). 관리자 비밀번호를 잊어버리는 경우가 많으니 주의.</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.28</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>과제: 집 공유기로 외부 접속 해 보기<span class="badge-exam">과제</span></h3>
+    <ul>
+      <li>지난번에 만든 간단한 <b>웹서버</b>를 집 Wi-Fi(사설 IP) 환경에 띄운다.</li>
+      <li>공유기 <b>관리자 모드</b>에서 포트포워딩 등을 설정한다.</li>
+      <li>Wi-Fi가 아닌 <b>이동통신망</b>에 연결된 스마트폰으로 접속해 본다. 반대 방향(스마트폰 → PC)도 시도해 본다.</li>
+      <li>기숙사·학교 Wi-Fi는 관리자 권한이 없으니 <b>집에서</b> 해야 한다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.29</div>
+    <h3>해결 2 — UPnP (IGD 프로토콜)</h3>
+    <p>매번 관리자 모드에 들어가기 번거로우니, <b>프로그램에서 명령어로</b> 포트 변환을 등록·삭제한다(lease time 포함).</p>
+<pre class="code"># 내부 192.168.0.9의 21번 포트를 외부 21번 포트로 공개 (TCP)
+upnpc -a 192.168.0.9 21 21 TCP</pre>
+    <p class="muted">→ 외부에서 138.76.29.7:21로 접속하면 내부 FTP 서버로 간다. 부팅 스크립트(배치 파일)에 넣어 두면 서버가 켜질 때마다 자동으로 NAT에 등록된다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.30</div>
+    <h3>해결 3 — Relay 서버 (Skype, 카카오톡, Zoom)</h3>
+    <div class="flow">
+      <span class="fb">① 사설 IP 클라이언트 → Relay 연결</span><span class="ar">+</span>
+      <span class="fb">② 외부 클라이언트 → Relay 연결</span><span class="ar">→</span>
+      <span class="fb hl">③ Relay가 두 연결을 브리지</span>
+    </div>
+    <ul>
+      <li>카카오 보이스톡·영상통화는 사설 IP여도 된다. 단말이 외부 서버에 <b>공인 IP:NAT 포트</b>를 등록해 두기 때문이다.</li>
+      <li>서버가 두 연결을 이어 주는 중계 역할을 한다.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 6 : ICMP ============ -->
+<section class="panel" data-i="6">
+  <div class="phead"><div class="pn">7</div><div>
+    <h2>ICMP — 에러 리포팅</h2>
+    <div class="pg">제4장 · p.31</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.31</div>
+    <h3>Internet Control Message Protocol</h3>
+    <ul>
+      <li>에러나 문제 상황이 생겼을 때 그 정보를 보고(reporting)한다. 대표적인 예가 <b>ping</b>.</li>
+      <li>네트워크 계층에서 <b>IP 위</b>에 존재 (ICMP 메시지는 IP 데이터그램에 실림).</li>
+      <li><b>타입과 코드</b>를 포함한 8바이트 헤더.</li>
+    </ul>
+    <table class="dtbl">
+      <tr><th class="m">Type</th><th class="m">Code</th><th>설명</th></tr>
+      <tr><td class="m">0</td><td class="m">0</td><td>echo reply (ping)</td></tr>
+      <tr><td class="m">3</td><td class="m">0~3</td><td>목적지 network / host / protocol / port unreachable</td></tr>
+      <tr><td class="m">3</td><td class="m">6, 7</td><td>목적지 network / host unknown</td></tr>
+      <tr><td class="m">8</td><td class="m">0</td><td>echo request (ping)</td></tr>
+      <tr><td class="m">11</td><td class="m">0</td><td>TTL expired</td></tr>
+      <tr><td class="m">12</td><td class="m">0</td><td>bad IP header</td></tr>
+    </table>
+    <p class="muted" style="margin-top:10px">실습은 시간 관계상 다음 시간에. Wireshark로 ICMP를 검색해 보면 타입·코드 값에 따라 "목적지 도달 불가" 같은 내용이 나온다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.31</div>
+    <h3>방화벽 vs 침입탐지시스템(IDS) — 질문이 많았던 부분</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">방화벽</div><div class="mv">헤더만 봄</div><div class="ms">IP 주소와 포트 번호를 기준으로 ICMP 등 수상한 패킷의 진입을 막는다.</div></div>
+      <div class="mini"><div class="mt">IDS</div><div class="mv">내용까지 봄</div><div class="ms">페이로드까지 심층 감시. 수상한 움직임이 감지되면 관리자에게 알림.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7 : IPv6 ============ -->
+<section class="panel" data-i="7">
+  <div class="phead"><div class="pn">8</div><div>
+    <h2>IPv6 — 128비트 주소, 단순화된 헤더</h2>
+    <div class="pg">제4장 · p.32 ~ p.34</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.32</div>
+    <h3>동기</h3>
+    <ul>
+      <li>IPv4 32비트 주소 공간 부족 — IoT 등으로 단말이 폭증해 주소가 모자란다.</li>
+      <li>헤더 처리 속도를 높여야 하고, <b>QoS 지원</b>이 필요하다. IPv4는 전송률 보장도, 우선순위 처리도 안 돼서 실시간 트래픽이 자꾸 깨진다.</li>
+    </ul>
+    <div class="grid">
+      <div class="mini"><div class="mt">주소</div><div class="mv">32 → 128 bit</div></div>
+      <div class="mini"><div class="mt">헤더</div><div class="mv">고정 40 byte</div><div class="ms">IPv4는 보통 20B지만 옵션 때문에 가변</div></div>
+      <div class="mini"><div class="mt">QoS</div><div class="mv">흐름 라벨링 + 우선순위</div></div>
+      <div class="mini"><div class="mt">신규</div><div class="mv">애니캐스트 주소</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.32</div>
+    <h3>128비트는 얼마나 큰가 (강의 비유)</h3>
+    <p>2<sup>32</sup> ≈ 40억. 128비트는 2<sup>32</sup>를 네 번 곱한 크기다. 지구의 모든 사람이 각자 40억 개씩 주소를 가져도 되고, 은하의 별마다 나눠 줘도 남는다. <b>우주에서 다 써도 남는</b> 수준이다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.33</div>
+    <h3>IPv6 헤더 필드</h3>
+    <div class="bf">
+      <div class="bfrow">
+        <div class="bfcell" style="flex:1">Ver<span class="bn">버전</span></div>
+        <div class="bfcell hl" style="flex:2">Priority<span class="bn">우선순위</span></div>
+        <div class="bfcell hl" style="flex:5">Flow Label<span class="bn">흐름 식별</span></div>
+      </div>
+      <div class="bfrow">
+        <div class="bfcell" style="flex:4">Payload length</div>
+        <div class="bfcell ip" style="flex:2">Next header<span class="bn">상위 프로토콜</span></div>
+        <div class="bfcell" style="flex:2">Hop limit</div>
+      </div>
+      <div class="bfrow"><div class="bfcell ip" style="flex:1">Source address (128 bit = 16B)</div></div>
+      <div class="bfrow"><div class="bfcell ip" style="flex:1">Destination address (128 bit = 16B)</div></div>
+    </div>
+    <ul>
+      <li><b>Priority · Flow Label</b> : 특정 트래픽을 우선 처리하기 위한 라벨링. 지연을 제어하려면 어떤 건 빨리, 어떤 건 늦게 보내야 한다.</li>
+      <li><b>Next header</b> : IPv4의 protocol 필드(8bit)와 같은 역할. 이름만 바뀌었다.</li>
+    </ul>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.34</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>IPv4 대비 없어진 것들<span class="badge-exam">강조</span></h3>
+    <table class="dtbl">
+      <tr><th>삭제</th><th>이유</th></tr>
+      <tr><td>Header length</td><td>헤더가 40B 고정이므로 불필요</td></tr>
+      <tr><td>ID · Flag · Offset (<b>단편화</b>)</td><td>IPv4에서 해커의 집중 공격을 받던 기능 → 통째로 삭제. 라우터에서 자르지 않음</td></tr>
+      <tr><td>Checksum</td><td>각 홉마다 에러 체크하지 않음. 종단의 TCP에서 체크하면 됨</td></tr>
+      <tr><td>Options</td><td>Next header로 처리</td></tr>
+    </table>
+    <p style="margin-top:10px">단편화가 없어졌으므로 큰 패킷은 에러로 처리한다 → <b>ICMPv6</b>에 "<b>Packet Too Big</b>" 같은 에러 리포팅 필드가 추가됐다.</p>
+  </div>
+</section>
+
+<!-- ============ 8 : Tunneling ============ -->
+<section class="panel" data-i="8">
+  <div class="phead"><div class="pn">9</div><div>
+    <h2>터널링 — IPv4망을 건너는 IPv6</h2>
+    <div class="pg">제4장 · p.35</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.35</div>
+    <h3>문제 상황</h3>
+    <p>인터넷 대부분은 IPv4(바다)이고, IPv6는 섬처럼 생겨난다. 예를 들어 5G 이동통신망은 IPv6를 쓴다. Windows 등도 IPv6 전환 준비는 다 되어 있다. 그런데 두 IPv6 섬 사이에 IPv4망이 있으면, 패킷 구조가 달라 그대로는 통과할 수 없다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.35</div>
+    <h3>해결: IPv6 패킷을 IPv4 패킷 안에 넣는다</h3>
+    <div class="flow">
+      <span class="fb">A → B : IPv6<br><small>src A, dest F</small></span><span class="ar">→</span>
+      <span class="fb hl">B → E : IPv4 안의 IPv6<br><small>바깥 src B, dest E / 안쪽 src A, dest F</small></span><span class="ar">→</span>
+      <span class="fb">E → F : IPv6<br><small>src A, dest F</small></span>
+    </div>
+    <p>경계의 IPv6/v4 라우터(B)가 IPv6 패킷을 IPv4로 <b>감싸서(캡슐화)</b> 보내고, 반대편 경계(E)에서 벗겨 원래 IPv6로 전달한다. 편지를 봉투에 한 번 더 넣는 것과 같다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">강의 예시</div>
+    <h3>중국에서 로밍하면 유튜브가 되는 이유</h3>
+    <ul>
+      <li>중국 Wi-Fi에서는 방화벽 때문에 유튜브 등 해외 사이트가 막힌다.</li>
+      <li>한국 통신사 로밍을 쓰면 단말 트래픽이 <b>IP-in-IP 터널</b>로 한국까지 간다. 봉투의 주소가 "대한민국"이라 중국 방화벽을 통과한다.</li>
+      <li>한국에서 봉투를 벗긴 뒤 유튜브에 접속하므로 중국의 정책이 적용되지 않는다.</li>
+      <li><b>VPN</b>도 같은 개념이다. 패킷을 감싸서 보내므로 허가되지 않은 사이트에도 접속할 수 있다.</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">제4장 · p.12</div>
+    <h3>IPv4 protocol 번호와 연결<span class="note-tag">부연설명</span></h3>
+    <p>IPv4 헤더의 upper layer 필드 값 <b>41 = IPv6</b>이고, <b>IP in IP</b> 항목도 따로 있다. 바깥 IPv4 헤더에 이 값을 넣어 "안에 든 것이 IPv6 패킷"임을 알린다.</p>
+  </div>
+</section>
+
+<div class="footer">컴퓨터네트워크 · 13주차 2차시 &nbsp;·&nbsp; 강의자료 제4장 (Network Layer) p.17, p.21~35 &nbsp;·&nbsp; 강의 녹음 재구성</div>
+</div>
+
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.tab');
+  var panels=document.querySelectorAll('.panel');
+  function go(i){
+    tabs.forEach(function(t){t.classList.toggle('active',t.dataset.i==i);});
+    panels.forEach(function(p){p.classList.toggle('active',p.dataset.i==i);});
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  tabs.forEach(function(t){t.addEventListener('click',function(){go(t.dataset.i);});});
+})();
+</script>
+</body>
+</html>
