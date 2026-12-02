@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Ch 8. Return-to-Libc Attack — 12주차2</title>
+<style>
+  :root{
+    --bg:#0e1117; --bg2:#151b24; --panel:#1b2330; --panel2:#222c3c;
+    --line:#2b3648; --txt:#e6edf3; --txt2:#aeb9c7; --txt3:#7d8aa0;
+    --accent:#6ea8fe; --accent2:#4b7bec;
+    --amber:#f5b041; --amber-bg:rgba(245,176,65,.08); --amber-line:rgba(245,176,65,.4);
+    --blue:#5aa9ff; --blue-bg:rgba(90,169,255,.08); --blue-line:rgba(90,169,255,.4);
+    --green:#4cd3a5; --red:#ff6b6b; --purple:#b78cff;
+    --code-bg:#0b0f16; --radius:14px;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:var(--sans);line-height:1.65;
+    -webkit-font-smoothing:antialiased;padding:28px 18px 80px}
+  .wrap{max-width:1000px;margin:0 auto}
+
+  header{margin-bottom:10px}
+  .eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .session-badge{background:linear-gradient(135deg,var(--accent2),var(--purple));
+    color:#fff;font-weight:700;font-size:.78rem;padding:5px 12px;border-radius:20px;letter-spacing:.3px}
+  .course-tag{color:var(--txt3);font-size:.82rem;font-weight:600}
+  h1.title{font-size:1.9rem;font-weight:800;letter-spacing:-.4px;line-height:1.25}
+  h1.title .ko{display:block;font-size:1.1rem;color:var(--txt2);font-weight:600;margin-top:4px}
+  .srcnote{margin:14px 0 6px;font-size:.78rem;color:var(--txt3);
+    background:var(--bg2);border:1px dashed var(--line);border-radius:10px;padding:9px 13px;display:flex;gap:8px;align-items:flex-start}
+  .srcnote svg{flex-shrink:0;margin-top:2px}
+
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 0 4px;margin:14px 0 22px;
+    border-bottom:1px solid var(--line);scrollbar-width:thin}
+  .tabs::-webkit-scrollbar{height:5px}
+  .tabs::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .tab{white-space:nowrap;background:transparent;border:none;color:var(--txt3);
+    font-family:var(--sans);font-size:.88rem;font-weight:600;padding:9px 14px;border-radius:9px 9px 0 0;
+    cursor:pointer;position:relative;transition:.15s;display:flex;align-items:center;gap:6px}
+  .tab:hover{color:var(--txt2);background:var(--bg2)}
+  .tab.active{color:var(--accent);background:var(--panel)}
+  .tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:-5px;height:2px;background:var(--accent);border-radius:2px}
+  .tab .tnum{font-size:.72rem;opacity:.6;font-weight:700}
+  .tab.suppl.active{color:var(--blue)}
+  .tab.suppl.active::after{background:var(--blue)}
+
+  .section{display:none;animation:fade .3s ease}
+  .section.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .sec-head{margin-bottom:18px}
+  .sec-head h2{font-size:1.35rem;font-weight:800;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+  .sec-head .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex-shrink:0}
+  .sec-head p{color:var(--txt2);font-size:.92rem;margin-top:6px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px 20px;margin-bottom:16px}
+  .card h3{font-size:1.02rem;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card p{color:var(--txt2);font-size:.92rem;margin-bottom:8px}
+  .card p:last-child{margin-bottom:0}
+  .card ul{list-style:none;margin:8px 0}
+  .card li{color:var(--txt2);font-size:.92rem;padding:4px 0 4px 20px;position:relative}
+  .card li::before{content:"▸";position:absolute;left:2px;color:var(--accent);font-size:.85rem}
+  .pgbadge{margin-left:auto;font-size:.7rem;color:var(--txt3);font-weight:600;
+    background:var(--bg2);border:1px solid var(--line);padding:2px 8px;border-radius:12px;white-space:nowrap}
+  b,strong{color:var(--txt);font-weight:700}
+  code.inl{font-family:var(--mono);background:var(--bg2);color:var(--green);
+    font-size:.84em;padding:1px 6px;border-radius:5px;border:1px solid var(--line)}
+
+  .card.amber{background:var(--amber-bg);border-color:var(--amber-line)}
+  .card.amber h3{color:var(--amber)}
+  .card.amber li::before{color:var(--amber)}
+  .star{color:var(--amber);flex-shrink:0}
+  .imp-tag{font-size:.68rem;font-weight:700;color:#1a1205;background:var(--amber);
+    padding:2px 8px;border-radius:10px;letter-spacing:.3px}
+
+  .card.blue{background:var(--blue-bg);border-color:var(--blue-line)}
+  .card.blue h3{color:var(--blue)}
+  .card.blue li::before{color:var(--blue)}
+  .sup-tag{font-size:.68rem;font-weight:700;color:#04121f;background:var(--blue);
+    padding:2px 8px;border-radius:10px;letter-spacing:.3px}
+
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;overflow-x:auto;margin:10px 0;font-family:var(--mono);font-size:.82rem;line-height:1.6}
+  pre code{color:#c9d6e5;white-space:pre}
+  .c-key{color:#ff7b9c}.c-type{color:#6ec7ff}.c-fn{color:#f5d76e}
+  .c-str{color:#9fe88d}.c-com{color:#6b7a8d;font-style:italic}.c-num{color:#f0a868}.c-pre{color:#b78cff}
+
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0;justify-content:center}
+  .node{background:var(--panel2);border:1.5px solid var(--line);border-radius:10px;
+    padding:9px 14px;font-size:.85rem;font-weight:600;text-align:center;min-width:54px}
+  .node.bad{border-color:var(--red);color:#ff9d9d;background:rgba(255,107,107,.08)}
+  .node.ok{border-color:var(--green);color:#9bead0;background:rgba(76,211,165,.08)}
+  .node.hl{border-color:var(--amber);color:var(--amber);background:var(--amber-bg)}
+  .arrow{color:var(--txt3);font-size:1.1rem;font-weight:700}
+  .arrow.bad{color:var(--red)}
+  .flow-label{width:100%;text-align:center;font-size:.76rem;color:var(--txt3);margin-top:2px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}
+  .gcell{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px}
+  .gcell .gh{font-weight:700;font-size:.92rem;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .gcell p{font-size:.85rem;color:var(--txt2)}
+  .chip{display:inline-block;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:8px;margin:3px 4px 3px 0}
+  .chip.a{background:rgba(245,176,65,.14);color:var(--amber);border:1px solid var(--amber-line)}
+  .chip.g{background:rgba(76,211,165,.14);color:var(--green);border:1px solid rgba(76,211,165,.35)}
+  .chip.p{background:rgba(183,140,255,.14);color:var(--purple);border:1px solid rgba(183,140,255,.35)}
+  .chip.b{background:rgba(90,169,255,.14);color:var(--blue);border:1px solid var(--blue-line)}
+
+  /* Stack diagram */
+  .stack{max-width:360px;margin:14px auto;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .srow{padding:10px 14px;font-size:.84rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--panel2)}
+  .srow:last-child{border-bottom:none}
+  .srow .lbl{font-weight:600}
+  .srow .tagv{font-family:var(--mono);font-size:.74rem;color:var(--txt3)}
+  .srow.pad{color:var(--txt3)}
+  .srow.sys{background:rgba(245,176,65,.12);color:var(--amber);font-weight:700}
+  .srow.exit{background:rgba(90,169,255,.12);color:var(--blue);font-weight:700}
+  .srow.arg{background:rgba(183,140,255,.12);color:var(--purple);font-weight:700}
+  .scap{text-align:center;font-size:.76rem;color:var(--txt3);margin-top:6px}
+
+  .stepli{counter-reset:none}
+  ol.steps{list-style:none;counter-reset:st;margin:8px 0}
+  ol.steps li{counter-increment:st;position:relative;padding:8px 0 8px 38px;font-size:.9rem;color:var(--txt2);border-bottom:1px dashed var(--line)}
+  ol.steps li:last-child{border-bottom:none}
+  ol.steps li::before{content:counter(st);position:absolute;left:0;top:7px;width:24px;height:24px;
+    background:var(--accent2);color:#fff;border-radius:7px;font-size:.78rem;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+
+  footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--txt3);font-size:.78rem;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">
+      <span class="session-badge">12주차 2</span>
+      <span class="course-tag">시스템보안 · Ch 8 Control Hijacking</span>
+    </div>
+    <h1 class="title">Return-to-Libc (Ret2Libc) 공격
+      <span class="ko">함수 포인터 · Non-executable Stack 우회 · system()으로 점프 · 공격 4단계와 Task A/B</span>
+    </h1>
+    <div class="srcnote">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span>강의자료 <b>ch8_control_hijacking_v1.pdf · p.12–27</b> 기준 (Function Pointer ~ Task B 고려사항). Task C는 다음 시간 진행.</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-sec="s1"><span class="tnum">01</span>함수 포인터</button>
+    <button class="tab" data-sec="s2"><span class="tnum">02</span>Non-exec Stack</button>
+    <button class="tab" data-sec="s3"><span class="tnum">03</span>Ret2Libc 원리</button>
+    <button class="tab" data-sec="s4"><span class="tnum">04</span>공격 4단계</button>
+    <button class="tab" data-sec="s5"><span class="tnum">05</span>실습 환경·개요</button>
+    <button class="tab" data-sec="s6"><span class="tnum">06</span>Task A</button>
+    <button class="tab" data-sec="s7"><span class="tnum">07</span>Task B</button>
+    <button class="tab suppl" data-sec="s8"><span class="tnum">+</span>부연설명</button>
+  </nav>
+
+  <!-- ============ S1 함수 포인터 ============ -->
+  <section class="section active" id="s1">
+    <div class="sec-head">
+      <h2><span class="dot"></span>함수 포인터 (Function Pointer in C)</h2>
+      <p>변수뿐 아니라 <b>함수의 시작 주소</b>를 가리키는 포인터도 있다.</p>
+    </div>
+
+    <div class="card">
+      <h3>함수 포인터 선언과 호출<span class="pgbadge">p.12</span></h3>
+      <ul>
+        <li>함수 포인터 = <b>함수의 시작 주소</b>를 가리킬 수 있는 포인터</li>
+        <li>지역 함수 <code class="inl">fun</code>을 <code class="inl">main</code> 안에서 함수 포인터 변수에 담아 사용</li>
+        <li>변수 포인터처럼 <code class="inl">*</code>를 붙여 호출 → 포인터명 앞에 <code class="inl">*</code>를 쓰고, 함수 정의에 맞는 파라미터를 넣어 호출</li>
+      </ul>
+<pre><code><span class="c-pre">#include</span> <span class="c-str">&lt;stdio.h&gt;</span>
+
+<span class="c-com">// int 파라미터 하나, 반환형 void인 일반 함수</span>
+<span class="c-type">void</span> <span class="c-fn">fun</span>(<span class="c-type">int</span> a) {
+    <span class="c-fn">printf</span>(<span class="c-str">"Value of a is %d\n"</span>, a);
+}
+
+<span class="c-type">int</span> <span class="c-fn">main</span>() {
+    <span class="c-com">// fun_ptr는 fun()을 가리키는 함수 포인터</span>
+    <span class="c-type">void</span> (*fun_ptr)(<span class="c-type">int</span>) = fun;   <span class="c-com">// fun == &amp;fun</span>
+
+    <span class="c-com">// fun_ptr로 fun() 호출</span>
+    (*fun_ptr)(<span class="c-num">10</span>);                 <span class="c-com">// == fun(10);</span>
+
+    <span class="c-key">return</span> <span class="c-num">0</span>;
+}</code></pre>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>배열 이름을 함수 포인터로 "타입캐스팅"<span class="imp-tag">핵심</span><span class="pgbadge">p.13</span></h3>
+      <p>버퍼(1차원 배열)에 <b>셸코드(명령어 집합)</b>를 복사한 뒤, 배열 이름을 함수 포인터로 캐스팅해 호출하면 그 바이트들이 <b>함수처럼 실행</b>된다.</p>
+      <ul>
+        <li><b>배열 이름 = 그 배열의 시작 주소값</b> (메모리 주소)</li>
+        <li>버퍼 안에는 <b>명령어 세트(셸코드)</b>가 들어 있음 → 시작 주소는 곧 "명령어의 시작 주소"</li>
+        <li>원래는 단순한 바이트 데이터의 시작 주소지만, <b>함수 포인터로 타입캐스팅</b>하면 그 순간부터 "함수의 시작 주소"로 바라보게 됨 → 호출 시 함수 호출이 일어남</li>
+      </ul>
+<pre><code><span class="c-com">/* shellcode.c — "/bin/sh"를 띄우는 약 20여 바이트 셸코드 */</span>
+<span class="c-pre">#include</span> <span class="c-str">&lt;string.h&gt;</span>
+
+<span class="c-com">// code[] = 역슬래시 바이트 시퀀스로 적힌 셸 머신코드</span>
+<span class="c-type">const char</span> code[] = <span class="c-com">/* \xNN ... 바이트 시퀀스 (셸코드) */</span>;
+
+<span class="c-type">int</span> <span class="c-fn">main</span>(<span class="c-type">int</span> argc, <span class="c-type">char</span> **argv)
+{
+    <span class="c-type">char</span> buffer[<span class="c-key">sizeof</span>(code)];  <span class="c-com">// 전역 크기만큼 로컬 버퍼 할당</span>
+    <span class="c-fn">strcpy</span>(buffer, code);        <span class="c-com">// 셸코드를 버퍼로 복사</span>
+
+    ((<span class="c-type">void</span>(*)( ))buffer)( );     <span class="c-com">// ← 버퍼(배열명)를 함수 포인터로 캐스팅 후 호출</span>
+}</code></pre>
+      <p>→ <code class="inl">(void(*)())buffer</code>: 파라미터 없는 함수 포인터로 캐스팅 → 뒤의 <code class="inl">()</code>로 호출. 버퍼에 담긴 셸코드가 함수처럼 실행된다.</p>
+    </div>
+  </section>
+
+  <!-- ============ S2 Non-exec Stack ============ -->
+  <section class="section" id="s2">
+    <div class="sec-head">
+      <h2><span class="dot"></span>Non-executable Stack (실행 불가 스택)</h2>
+      <p>이전 챕터의 버퍼 오버플로우 방어기법 중 하나 — <b>스택에 있는 코드는 실행하면 안 된다</b>.</p>
+    </div>
+
+    <div class="card">
+      <h3>execstack 옵션 — on/off로 결과가 갈린다<span class="pgbadge">p.14</span></h3>
+      <div class="cmp-wrap">
+      <div class="flow">
+        <div class="node ok">execstack (실행 가능)</div><span class="arrow">→</span>
+        <div class="node">셸코드 실행됨</div>
+        <div class="flow-label">버퍼를 함수 포인터로 캐스팅 → 함수처럼 실행 → "Got a new shell!"</div>
+      </div>
+      <div class="flow">
+        <div class="node bad">noexecstack (실행 불가)</div><span class="arrow bad">→</span>
+        <div class="node bad">Segmentation fault</div>
+        <div class="flow-label">EIP가 스택을 바라보는 순간 차단됨</div>
+      </div>
+      </div>
+      <ul>
+        <li><b>컴파일 시점</b>에 옵션으로 정할 수도 있고,</li>
+        <li><b>실행 시점</b>(a.out 실행 순간)에도 <code class="inl">execstack -s/-c</code>로 bit on/off 가능</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>어디서 막히는가 — 메모리 구조로 보기<span class="pgbadge">p.13–14</span></h3>
+      <p>셸코드가 담긴 <code class="inl">code[]</code>는 전역 변수 → <b>데이터 세그먼트</b>에 있고 스택이 아니다. 그런데 <code class="inl">strcpy</code>로 그 데이터를 <b>스택의 버퍼</b>로 복사하면, 똑같은 코드가 스택 위에 올라간다.</p>
+      <div class="stack">
+        <div class="srow"><span class="lbl">Stack (높은 주소)</span><span class="tagv">buffer ← 복사된 셸코드</span></div>
+        <div class="srow pad"><span class="lbl">Heap</span><span class="tagv">↕ 중간 영역</span></div>
+        <div class="srow"><span class="lbl">Data Segment</span><span class="tagv">전역 code[] (원본 셸코드)</span></div>
+        <div class="srow"><span class="lbl">Text Segment (낮은 주소)</span><span class="tagv">프로그램 코드</span></div>
+      </div>
+      <p>이 복사된 코드를 스택에서 실행하려 하니 <b>NX(실행 불가 스택) 비트가 작동</b> → Segmentation fault. 그래서 이걸 무력화하려고 <b>Ret2Libc</b>를 쓴다.</p>
+    </div>
+  </section>
+
+  <!-- ============ S3 Ret2Libc 원리 ============ -->
+  <section class="section" id="s3">
+    <div class="sec-head">
+      <h2><span class="dot"></span>Ret2Libc의 기본 원리</h2>
+      <p>코드를 주입하지 않고, <b>이미 로드돼 있는 라이브러리 함수</b>로 점프시킨다.</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>코드 인젝션 vs 코드 재사용<span class="imp-tag">중요</span><span class="pgbadge">p.15–17</span></h3>
+      <p>둘 다 시작은 오버플로우, 공통점은 <b>리턴 어드레스를 마음대로 바꾼다</b>는 것. 차이는 <b>어디로 점프시키느냐</b>.</p>
+      <div class="grid">
+        <div class="gcell">
+          <div class="gh"><span class="chip a">코드 인젝션</span></div>
+          <p>리턴 어드레스를 <b>공격자가 주입한 셸코드</b>의 위치로 바꾼다. → NX로 막힘</p>
+        </div>
+        <div class="gcell">
+          <div class="gh"><span class="chip p">Ret2Libc (코드 재사용)</span></div>
+          <p>리턴 어드레스를 <b>원래 로드돼 있던 라이브러리 함수</b>로 바꾼다. 그 영역은 정상 실행 가능 코드 영역이라 NX가 막지 못함</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>system() 함수와 libc<span class="imp-tag">중요</span><span class="pgbadge">p.15,38</span></h3>
+      <ul>
+        <li><code class="inl">system("cmd")</code>: 파라미터로 받은 <b>문자열 커맨드를 실행</b>해 주는 함수. 예) <code class="inl">system("ls")</code> → ls 실행</li>
+        <li>간단하지만 아주 강력한 API. <b>libc</b>(C 라이브러리)에 들어 있음</li>
+        <li>내가 명시적으로 <code class="inl">system()</code>을 쓰지 않아도, 프로그램 실행 시 <b>libc가 자동으로 로드</b>됨 → <code class="inl">system</code>, <code class="inl">exit</code>, <code class="inl">printf</code>, <code class="inl">strcpy</code> 등이 항상 메모리에 올라와 있다</li>
+        <li>이미 메모리에 있는 함수이므로, <b>주소만 알면</b> 리턴 어드레스를 그리로 점프시킬 수 있다</li>
+      </ul>
+      <div class="flow">
+        <div class="node">RET addr</div><span class="arrow bad">덮어씀 ⇢</span>
+        <div class="node hl">libc의 system()</div>
+        <div class="flow-label">주입 코드가 아니라 "원래 바라봐도 되는" 정상 코드 영역으로 점프</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S4 공격 4단계 ============ -->
+  <section class="section" id="s4">
+    <div class="sec-head">
+      <h2><span class="dot"></span>Exploit 구성과 공격 4단계</h2>
+      <p>오버플로우로 스택의 세 값(system · exit · "/bin/sh" 주소)을 채운다.</p>
+    </div>
+
+    <div class="card">
+      <h3>오버플로우로 덮어쓰는 스택 구조<span class="pgbadge">p.18–20</span></h3>
+      <p>버퍼(80B)부터 위로 오버플로우. 관심 지역은 <b>리턴 어드레스와 그 위 두 칸</b>이고, 버퍼·old EBP는 의미 없는 값(패딩)으로 채운다.</p>
+      <div class="stack">
+        <div class="srow arg"><span class="lbl">env 주소 ($SHELL)</span><span class="tagv">= system()의 인자 "/bin/sh"</span></div>
+        <div class="srow exit"><span class="lbl">exit() 주소</span><span class="tagv">system() 리턴 후 정상 종료용</span></div>
+        <div class="srow sys"><span class="lbl">system() 주소</span><span class="tagv">= 새 리턴 어드레스 (RET)</span></div>
+        <div class="srow pad"><span class="lbl">old EBP (4B)</span><span class="tagv">AAAA (의미 없음)</span></div>
+        <div class="srow pad"><span class="lbl">Buffer (80B)</span><span class="tagv">A × 80 (패딩)</span></div>
+      </div>
+      <p class="scap">중요한 건 이 세 값: <b>system · exit · $SHELL 주소</b></p>
+    </div>
+
+    <div class="card">
+      <h3>Exploit (bad file) 만들기<span class="pgbadge">p.18,36</span></h3>
+      <ul>
+        <li><code class="inl">"A" × 80</code> — 버퍼(80B)를 채우는 의미 없는 패딩</li>
+        <li><code class="inl">"B" × 4</code> — old EBP 자리 (의미 없는 4B)</li>
+        <li><b>system 주소 → exit 주소 → $SHELL(환경변수) 주소</b> 순서로 배치 (리틀 엔디언이라 역순 바이트: 예 <code class="inl">\xf9\xbf\x0f\x40</code>)</li>
+      </ul>
+      <p><code class="inl">gets()</code>로 받는 버전: bad file을 읽는 대신 <b>키보드 입력</b>을 실시간으로 버퍼에 넣어 오버플로우 유발. (<code class="inl">gets</code>도 매우 취약·위험한 함수)</p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>echo() 리턴 시 일어나는 4단계<span class="imp-tag">중요</span><span class="pgbadge">p.20,35</span></h3>
+      <ol class="steps">
+        <li>echo()가 리턴 → 원래 자리가 아니라 <b>system() 주소</b>로 점프</li>
+        <li>system()이 실행 → 파라미터(커맨드)의 위치는 <b>ebp+8</b></li>
+        <li>그 자리에 <b>$SHELL(="/bin/sh") 주소</b>가 있어 <code class="inl">system("/bin/sh")</code> 수행 → 빈 셸 실행</li>
+        <li>system() 리턴 시 <b>exit()</b>가 불려 프로그램이 깨지지 않고 정상 종료</li>
+      </ol>
+      <p>※ exit 자리는 처음엔 A로 채워두고, 주소를 알게 되면 나중에 채운다.</p>
+    </div>
+  </section>
+
+  <!-- ============ S5 실습 환경·개요 ============ -->
+  <section class="section" id="s5">
+    <div class="sec-head">
+      <h2><span class="dot"></span>실습 환경과 공격 개요</h2>
+      <p>취약 프로그램 <code class="inl">stack.c</code>, SEED VM 기준.</p>
+    </div>
+
+    <div class="card">
+      <h3>stack.c — 취약점<span class="pgbadge">p.21</span></h3>
+      <p><code class="inl">vul_func()</code>의 <code class="inl">buffer[50]</code>에 <code class="inl">strcpy(buffer, str)</code> → <b>버퍼 오버플로우</b> 취약점.</p>
+<pre><code><span class="c-type">int</span> <span class="c-fn">vul_func</span>(<span class="c-type">char</span> *str)
+{
+    <span class="c-type">char</span> buffer[<span class="c-num">50</span>];
+    <span class="c-fn">strcpy</span>(buffer, str);   <span class="c-com">// ← 버퍼 오버플로우 문제</span>
+    <span class="c-key">return</span> <span class="c-num">1</span>;
+}
+
+<span class="c-type">int</span> <span class="c-fn">main</span>(<span class="c-type">int</span> argc, <span class="c-type">char</span> **argv)
+{
+    <span class="c-type">char</span> str[<span class="c-num">240</span>];
+    <span class="c-type">FILE</span> *badfile;
+    badfile = <span class="c-fn">fopen</span>(<span class="c-str">"badfile"</span>, <span class="c-str">"r"</span>);
+    <span class="c-fn">fread</span>(str, <span class="c-key">sizeof</span>(<span class="c-type">char</span>), <span class="c-num">200</span>, badfile);
+    <span class="c-fn">vul_func</span>(str);
+    <span class="c-fn">printf</span>(<span class="c-str">"Returned Properly\n"</span>);
+    <span class="c-key">return</span> <span class="c-num">1</span>;
+}</code></pre>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>실습 전제 조건 (3가지 off/on)<span class="imp-tag">중요</span><span class="pgbadge">p.22</span></h3>
+      <ul>
+        <li><b>Non-executable stack: ON</b> — 코드 인젝션은 막히지만, 코드 재사용(Ret2Libc)은 통한다</li>
+        <li><b>StackGuard(스택 카나리): OFF</b></li>
+        <li><b>ASLR(주소 랜덤화): OFF</b></li>
+        <li>Root 소유 <b>Set-UID</b> 프로그램 → 목표는 root shell 획득</li>
+      </ul>
+<pre><code>$ gcc -fno-stack-protector -z noexecstack -o stack stack.c
+$ sudo sysctl -w kernel.randomize_va_space=0
+$ sudo chown root stack
+$ sudo chmod 4755 stack</code></pre>
+    </div>
+
+    <div class="card">
+      <h3>공격 개요 — 3개의 Task<span class="pgbadge">p.23</span></h3>
+      <div class="grid">
+        <div class="gcell"><div class="gh"><span class="chip g">Task A</span></div><p>리턴 어드레스를 덮을 <b>system() 주소</b>를 찾는다</p></div>
+        <div class="gcell"><div class="gh"><span class="chip b">Task B</span></div><p>system()이 실행할 <b>"/bin/sh" 문자열 주소</b>를 찾는다</p></div>
+        <div class="gcell"><div class="gh"><span class="chip p">Task C</span></div><p>인자를 스택의 <b>정확한 위치</b>에 둔다 <span style="color:var(--txt3)">(다음 시간)</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S6 Task A ============ -->
+  <section class="section" id="s6">
+    <div class="sec-head">
+      <h2><span class="dot"></span>Task A — system() 주소 찾기</h2>
+      <p>GDB로 로드된 libc 함수의 주소를 찍어낸다.</p>
+    </div>
+
+    <div class="card">
+      <h3>GDB의 p (print) 명령<span class="pgbadge">p.24</span></h3>
+      <p>브레이크 포인트를 걸고 <code class="inl">p system</code>, <code class="inl">p exit</code>를 하면 로드된 라이브러리 함수의 메모리 주소가 출력된다.</p>
+<pre><code>$ gdb stack
+(gdb) run
+(gdb) p system
+$1 = {&lt;text variable, no debug info&gt;} 0xb7e5f430 &lt;system&gt;
+(gdb) p exit
+$2 = {&lt;text variable, no debug info&gt;} 0xb7e52fb0 &lt;exit&gt;
+(gdb) quit</code></pre>
+      <p>→ <b>system()과 exit()의 시작 주소 확보 완료.</b></p>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>GDB 주소 = 실제 실행 주소인가?<span class="imp-tag">중요</span><span class="pgbadge">p.24</span></h3>
+      <p>디버거에서 알아낸 주소가 실제 실행 시에도 같은 위치인지가 중요하다. <b>ASLR을 꺼놨기</b> 때문에 → 스택뿐 아니라 라이브러리 함수 위치까지 랜덤화되지 않는다. 그래서 몇 번을 로드하든 system·exit 함수는 <b>항상 같은 위치</b>에 있다.</p>
+    </div>
+  </section>
+
+  <!-- ============ S7 Task B ============ -->
+  <section class="section" id="s7">
+    <div class="sec-head">
+      <h2><span class="dot"></span>Task B — "/bin/sh" 주소 찾기</h2>
+      <p>환경 변수를 export해 그 주소를 알아낸다.</p>
+    </div>
+
+    <div class="card">
+      <h3>환경 변수 MYSHELL 이용<span class="pgbadge">p.25</span></h3>
+      <ul>
+        <li>코드 인젝션 때는 셸코드 앞에 "/bin/sh" 문자열을 넣고 그 위치를 썼지만, 이번엔 <b>환경 변수</b>를 이용</li>
+        <li><code class="inl">export MYSHELL="/bin/sh"</code> → export하면 그 터미널의 모든 <b>자식 프로세스가 이 변수 값을 상속</b>받는다</li>
+        <li>환경 변수 값은 스택과 텍스트 세그먼트 사이 어딘가의 공간에 저장됨 → 그 주소를 알아낼 수 있다</li>
+      </ul>
+<pre><code><span class="c-com">/* invaddr.c — 환경 변수 주소 출력 */</span>
+<span class="c-pre">#include</span> <span class="c-str">&lt;stdio.h&gt;</span>
+<span class="c-type">int</span> <span class="c-fn">main</span>()
+{
+    <span class="c-type">char</span> *shell = (<span class="c-type">char</span> *)<span class="c-fn">getenv</span>(<span class="c-str">"MYSHELL"</span>);
+    <span class="c-key">if</span> (shell) {
+        <span class="c-fn">printf</span>(<span class="c-str">"  Value: %s\n"</span>, shell);
+        <span class="c-fn">printf</span>(<span class="c-str">"  Address: %x\n"</span>, (<span class="c-type">unsigned int</span>)shell);
+    }
+    <span class="c-key">return</span> <span class="c-num">1</span>;
+}</code></pre>
+<pre><code>$ gcc invaddr.c -o env55
+$ export MYSHELL="/bin/sh"
+$ ./env55
+    Value:   /bin/sh
+    Address: bffffe8c</code></pre>
+    </div>
+
+    <div class="card amber">
+      <h3><svg class="star" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.7 1.4 6.8L12 17.8 5.9 21.2l1.4-6.8L2.2 9.7l6.9-.7z"/></svg>주소는 "프로그램 이름 길이"에 민감<span class="imp-tag">핵심</span><span class="pgbadge">p.26–27</span></h3>
+      <p>ASLR을 껐으니 주소 공간은 동일해야 하는데, 파일명을 <code class="inl">env55</code>(5자) → <code class="inl">env7777</code>(7자)로 바꾸면 주소가 달라진다. (<code class="inl">...e8c</code> → <code class="inl">...e88</code>)</p>
+      <ul>
+        <li>환경 변수 공간에는 환경 변수 값뿐 아니라 <b>실행 파일명(full path)도 함께 저장</b>된다</li>
+        <li>파일명이 길어지면 그만큼 공간을 더 쓰고, <b>환경 변수 값의 위치가 밀린다</b></li>
+        <li>그래서 파일명 길이가 바뀌면 "/bin/sh"의 주소도 바뀐다</li>
+      </ul>
+      <div class="flow">
+        <div class="node">env55 (5자)</div><span class="arrow">→</span>
+        <div class="node hl">주소 ...e8c</div>
+        <span class="arrow">vs</span>
+        <div class="node">env7777 (7자)</div><span class="arrow">→</span>
+        <div class="node hl">주소 ...e88</div>
+      </div>
+      <p>→ 그래서 주소 확인용 프로그램 이름을 <b>취약 프로그램(stack, 5자)과 같은 길이</b>로 맞춘다 (env55 = 5자).</p>
+    </div>
+
+    <div class="card blue">
+      <h3>GDB의 x 명령으로 환경 공간 보기<span class="pgbadge">p.27</span></h3>
+      <p><code class="inl">x/[개수][형식] [주소]</code> — 주어진 주소의 메모리 내용을 지정 형식으로 표시. <code class="inl">x/100s *((char **) environ)</code> → 환경 변수 영역의 문자열 100개를 주소와 함께 출력. 여기서 MYSHELL과 실행 파일 full path가 함께 저장돼 있음을 확인할 수 있다.</p>
+    </div>
+  </section>
+
+  <!-- ============ S8 부연설명 ============ -->
+  <section class="section" id="s8">
+    <div class="sec-head">
+      <h2><span class="dot"></span>부연설명</h2>
+      <p>강의에 직접 안 나왔지만 이해를 돕는 배경.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>왜 환경 변수 주소가 "스택과 텍스트 사이"에 있나</h3>
+      <p>프로세스가 시작될 때 커널은 스택의 <b>가장 높은 주소 쪽</b>에 환경 변수(envp)와 명령행 인자(argv), 그리고 실행 파일의 경로 문자열을 쌓아 둔다. 강의에서 "스택과 코드 사이 어딘가"라고 한 그 공간이 바로 이 <b>초기 스택 영역</b>이다. 그래서 환경 변수와 파일명이 같은 블록에 놓이고, 파일명 길이가 변하면 환경 변수 위치가 밀리는 것.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>리틀 엔디언(Little Endian)이라 역순인 이유</h3>
+      <p>x86은 리틀 엔디언이라 멀티바이트 값을 <b>낮은 바이트부터</b> 메모리에 저장한다. 그래서 주소 <code class="inl">0x400fbff9</code>를 익스플로잇 바이트로 넣을 땐 <code class="inl">\xf9\xbf\x0f\x40</code> 순서로 써야 메모리에서 원래 주소로 복원된다.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>ebp+8이 왜 "첫 번째 인자" 자리인가</h3>
+      <p>cdecl 호출 규약에서 함수 진입 직후(prologue 완료 시) 스택은 <code class="inl">[ebp] = old ebp</code>, <code class="inl">[ebp+4] = 리턴 주소</code>, <code class="inl">[ebp+8] = 첫 번째 인자</code> 순서가 된다. Ret2Libc에서 system()이 자신의 인자를 <code class="inl">ebp+8</code>에서 읽으므로, 그 자리에 "/bin/sh" 주소를 놓아야 한다. (Task C에서 정확한 배치를 다룸)</p>
+    </div>
+
+    <div class="card blue">
+      <h3>exit()를 왜 같이 넣나</h3>
+      <p>system()이 리턴할 때 올바른 리턴 주소가 없으면 프로그램이 비정상 종료(crash)된다. system() 다음 칸(ebp+4에 해당)에 <code class="inl">exit()</code> 주소를 넣어 두면, 셸을 닫은 뒤 깔끔하게 종료되어 공격 흔적·오류 노출을 줄일 수 있다.</p>
+    </div>
+
+    <div class="card blue">
+      <h3>ASLR·CFI — 이 공격의 방어기법</h3>
+      <p>실습에선 꺼 두지만, 실제로 Ret2Libc를 막는 핵심은 <b>ASLR</b>(실행마다 코드·라이브러리 베이스 주소를 랜덤화 → 함수 주소를 못 맞춤)과 <b>CFI</b>(런타임에 CFG 기반으로 제어흐름 무결성 검증 → 정상 그래프에 없는 점프 차단)다.</p>
+    </div>
+  </section>
+
+  <footer>
+    시스템보안 12주차2 · Ch 8 Return-to-Libc Attack · 강의녹음 재구성 (ch8_control_hijacking_v1.pdf p.12–27 기준)
+  </footer>
+</div>
+
+<script>
+  (function(){
+    var tabs = document.querySelectorAll('.tab');
+    var secs = document.querySelectorAll('.section');
+    tabs.forEach(function(t){
+      t.addEventListener('click', function(){
+        var id = t.getAttribute('data-sec');
+        tabs.forEach(function(x){x.classList.remove('active')});
+        secs.forEach(function(x){x.classList.remove('active')});
+        t.classList.add('active');
+        var el = document.getElementById(id);
+        if(el) el.classList.add('active');
+        window.scrollTo({top:0,behavior:'smooth'});
+      });
+    });
+  })();
+</script>
+</body>
+</html>
