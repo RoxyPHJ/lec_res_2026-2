@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>컴퓨터네트워크 14주차 1차시 — 라우팅 알고리즘: Distance Vector(RIP) · Link State(OSPF)</title>
+<style>
+:root{
+  --surface-0:#f4f3ee; --surface-1:#faf9f5; --surface-2:#ffffff; --surface-3:#f0eee7;
+  --text-primary:#1f1e1d; --text-secondary:#56544f; --text-muted:#8a877f;
+  --border:rgba(31,30,29,.12); --border-strong:rgba(31,30,29,.24);
+  --accent:#185FA5; --accent-soft:#E6F1FB; --accent-line:#4a8dcf;
+  --amber:#9a6a00; --amber-bg:#fdf5e3; --amber-border:#e8c766; --amber-accent:#c98a00;
+  --blue:#1f5fa8; --blue-bg:#eaf2fb; --blue-border:#9cc2e8;
+  --rose:#b03a52; --rose-bg:#fcebee; --rose-border:#e8a6b3;
+  --green:#2f7d52; --green-bg:#e8f5ec; --green-border:#9fd2b2;
+  --mono:'SF Mono','Menlo','Consolas','Noto Sans KR',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-0:#1a1918; --surface-1:#222120; --surface-2:#2a2927; --surface-3:#323230;
+    --text-primary:#ece9e1; --text-secondary:#b4b2a9; --text-muted:#86847c;
+    --border:rgba(255,255,255,.11); --border-strong:rgba(255,255,255,.22);
+    --accent:#85B7EB; --accent-soft:#0c2b4d; --accent-line:#3f7cb8;
+    --amber:#f0c66b; --amber-bg:#352a12; --amber-border:#6b5520; --amber-accent:#f0c66b;
+    --blue:#8fbdf0; --blue-bg:#122942; --blue-border:#2d4e74;
+    --rose:#eca3b2; --rose-bg:#3a1f26; --rose-border:#6e3c47;
+    --green:#8fd2a8; --green-bg:#15301f; --green-border:#2f5e40;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--surface-0);color:var(--text-primary);font-family:var(--sans);line-height:1.68;font-size:15px;-webkit-text-size-adjust:100%}
+.wrap{max-width:860px;margin:0 auto;padding:1.6rem 1.1rem 4rem}
+
+.src{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin:0 0 6px;letter-spacing:.01em}
+header h1{font-size:23px;font-weight:650;margin:0 0 6px;line-height:1.3;letter-spacing:-.01em}
+header .desc{font-size:13.5px;color:var(--text-secondary);margin:0 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:11.5px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-secondary)}
+.chip.k{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+
+.tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:4px;margin:18px 0 22px;padding:6px;background:var(--surface-1);border:1px solid var(--border);border-radius:14px;backdrop-filter:blur(8px)}
+.tab{flex:1 1 auto;min-width:fit-content;border:0;background:transparent;color:var(--text-secondary);font-family:inherit;font-size:12.8px;font-weight:550;padding:8px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.14s;display:flex;align-items:center;gap:6px;justify-content:center}
+.tab:hover{background:var(--surface-3);color:var(--text-primary)}
+.tab.active{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(24,95,165,.3)}
+.tab .tnum{font-family:var(--mono);font-size:11px;opacity:.65}
+.tab.active .tnum{opacity:.85}
+
+.panel{display:none;animation:fade .25s ease}
+.panel.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.phead{display:flex;align-items:flex-start;gap:12px;margin:0 0 16px}
+.phead .pn{flex:none;width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-family:var(--mono);font-size:15px}
+.phead h2{font-size:18.5px;margin:2px 0 2px;font-weight:650;line-height:1.3}
+.phead .pg{font-size:11.5px;color:var(--text-muted);font-family:var(--mono)}
+
+.card{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin:0 0 14px}
+.card h3{font-size:15px;margin:0 0 10px;font-weight:620;display:flex;align-items:center;gap:8px}
+.card p{margin:0 0 10px}.card p:last-child{margin-bottom:0}
+.card ul{margin:6px 0 10px;padding-left:2px;list-style:none}
+.card ul li{position:relative;padding-left:20px;margin:7px 0}
+.card ul li::before{content:"";position:absolute;left:4px;top:10px;width:5px;height:5px;border-radius:50%;background:var(--accent-line)}
+.card ul li:last-child{margin-bottom:0}
+b,strong{color:var(--text-primary);font-weight:650}
+
+.card.imp{background:var(--amber-bg);border-color:var(--amber-border)}
+.card.imp h3{color:var(--amber)}
+.card.imp ul li::before{background:var(--amber-accent)}
+.star{flex:none;width:17px;height:17px;color:var(--amber-accent)}
+.badge-exam{font-size:10.5px;font-weight:700;font-family:var(--mono);color:#fff;background:var(--amber-accent);padding:2px 7px;border-radius:6px;margin-left:auto;letter-spacing:.03em}
+
+.card.note{background:var(--blue-bg);border-color:var(--blue-border)}
+.card.note h3{color:var(--blue)}
+.card.note ul li::before{background:var(--blue)}
+.note-tag{font-size:10.5px;font-weight:700;font-family:var(--mono);color:var(--blue);border:1px solid var(--blue-border);padding:1px 7px;border-radius:6px;margin-left:auto}
+
+/* per-card page tag */
+.cpg{display:inline-block;font-family:var(--mono);font-size:10.5px;color:var(--text-muted);background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:1px 8px;margin:0 0 9px}
+.card.imp .cpg,.card.note .cpg{background:transparent}
+
+.lead{font-size:15.5px;color:var(--text-primary);margin:0 0 12px}
+.muted{color:var(--text-secondary)}
+.tag{display:inline-block;font-size:11px;font-family:var(--mono);padding:1px 7px;border-radius:6px;background:var(--surface-3);border:1px solid var(--border);color:var(--text-secondary);white-space:nowrap}
+.tag.tcp{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.tag.udp{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-border)}
+.tag.icmp{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+.tag.rose{color:var(--rose);background:var(--rose-bg);border-color:var(--rose-border)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 2px}
+.mini{background:var(--surface-1);border:1px solid var(--border);border-radius:11px;padding:13px 14px}
+.mini .mt{font-size:12px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px}
+.mini .mv{font-size:14.5px;font-weight:600}
+.mini .ms{font-size:12.5px;color:var(--text-secondary);margin-top:3px}
+
+.formula{background:var(--surface-1);border:1px dashed var(--border-strong);border-radius:12px;padding:16px 18px;margin:10px 0;text-align:center;font-family:var(--mono);font-size:14px;overflow-x:auto}
+.formula .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 4px}
+.formula .frac .num{border-bottom:1.5px solid var(--text-secondary);padding:0 8px 2px}
+.formula .frac .den{padding:2px 8px 0}
+.formula .res{color:var(--accent);font-weight:700}
+.formula .step{display:block;margin:4px 0;color:var(--text-secondary);font-size:13px}
+
+.diag{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;margin:10px 0 4px;overflow-x:auto}
+.diag svg{display:block;width:100%;height:auto;min-width:480px}
+.cap{font-size:12px;color:var(--text-muted);text-align:center;margin-top:6px}
+text{font-family:var(--sans)}
+
+/* data table */
+.dtbl{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px;overflow:hidden;border-radius:10px}
+.dtbl th,.dtbl td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:middle}
+.dtbl th{background:var(--surface-3);font-weight:620;font-size:12.5px}
+.dtbl td.m,.dtbl th.m{font-family:var(--mono);font-size:12px;letter-spacing:-.02em}
+.dtbl td.c{text-align:center;font-family:var(--mono);font-weight:650}
+.if0{color:var(--accent)}.if1{color:var(--green)}.if2{color:var(--amber)}.if3{color:var(--rose)}
+
+/* bitfield header */
+.bf{display:flex;flex-direction:column;gap:3px;margin:10px 0 4px;font-family:var(--mono);font-size:11.5px}
+.bfrow{display:flex;gap:3px}
+.bfcell{background:var(--surface-1);border:1px solid var(--border);border-radius:6px;padding:7px 4px;text-align:center;line-height:1.3;display:flex;flex-direction:column;justify-content:center;min-height:46px}
+.bfcell .bn{font-size:10px;color:var(--text-muted)}
+.bfcell.hl{background:var(--amber-bg);border-color:var(--amber-border);color:var(--amber)}
+.bfcell.ip{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.bfcell.frag{background:var(--blue-bg);border-color:var(--blue-border);color:var(--blue)}
+
+/* fragment blocks */
+.frags{display:flex;flex-direction:column;gap:9px;margin:10px 0 4px}
+.fblock{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.fblock .fh{display:flex;flex-wrap:wrap;gap:0;font-family:var(--mono);font-size:12px}
+.fblock .fh span{flex:1 1 auto;padding:6px 8px;text-align:center;border-right:1px solid var(--border);border-bottom:1px solid var(--border);min-width:90px}
+.fblock .fh span:last-child{border-right:0}
+.fblock .fh span b{display:block;font-size:10.5px;color:var(--text-muted);font-weight:500}
+.fblock.orig .fh{background:var(--surface-3)}
+.fblock.last{border-color:var(--amber-border)}
+.fbtag{font-size:11px;font-family:var(--mono);color:var(--text-muted);padding:4px 10px 0}
+
+.footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);text-align:center}
+@media(max-width:560px){
+  .wrap{padding:1.2rem .8rem 3rem}
+  header h1{font-size:20px}
+  .tab{font-size:12px;padding:7px 8px}
+  .card{padding:15px 15px}
+  .bf{font-size:10px}
+  .fblock .fh span{min-width:70px}
+}
+
+.sbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.sbtn{font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:8px;border:1px solid var(--amber-border);background:var(--surface-2);color:var(--amber);cursor:pointer}
+.sbtn.on{background:var(--amber-accent);color:#fff;border-color:var(--amber-accent)}
+.sbody .dtbl td.upd{background:var(--amber-bg);color:var(--amber)}
+.sbody .snote{font-size:13.5px;margin:8px 0 0}
+.lists{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+.lbox{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-1)}
+.lbox .lt{font-size:11.5px;font-family:var(--mono);color:var(--text-muted);margin-bottom:6px}
+.pill{display:inline-block;font-family:var(--mono);font-size:12.5px;padding:2px 9px;border-radius:999px;margin:2px 3px 2px 0;border:1px solid var(--border);background:var(--surface-2)}
+.pill.perm{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.pill.new{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-border)}
+.flow{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px}
+.fnode{padding:8px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--amber-border);font-weight:600}
+.fbranch{display:flex;gap:10px;width:100%;justify-content:center;flex-wrap:wrap}
+.fbranch.in{margin-top:8px}
+.fcol{flex:1 1 0;min-width:110px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.flab{font-size:12px;color:var(--text-secondary);text-align:center;font-family:var(--mono)}
+.fres{padding:6px 10px;border-radius:8px;font-weight:650;text-align:center;line-height:1.3}
+.fres small{font-weight:400;font-size:11px}
+.fres.ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.fres.no{background:var(--rose-bg);color:var(--rose);border:1px solid var(--rose-border)}
+.cmp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.cmp .arrow{color:var(--text-muted);font-family:var(--mono)}
+.steps{display:flex;flex-direction:column;gap:10px}
+.st{display:flex;gap:12px;align-items:flex-start}
+.sn{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-family:var(--mono);display:flex;align-items:center;justify-content:center;font-size:13px}
+@media (max-width:560px){.lists{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="src">강의자료: 제5장(네트워크 계층 · 제어평면) 슬라이드 미업로드 — 관련 슬라이드: 제4장 p.4(데이터평면·제어평면), p.8·p.11(RIP·OSPF·BGP) &nbsp;|&nbsp; 녹음: 컴네 14주차 1차시</p>
+  <h1>14주차1 · 라우팅 알고리즘 — Distance Vector(RIP) · Link State(OSPF)</h1>
+  <p class="desc">제어평면에서 최적 경로를 찾는 두 가지 대표 알고리즘을, 같은 5-노드 토폴로지로 직접 포워딩 테이블을 만들어 보며 정리한다.</p>
+  <div class="chips"><span class="chip k">제어평면</span><span class="chip k">AS</span><span class="chip">RIP · Distance Vector</span><span class="chip">OSPF · Link State</span><span class="chip">Dijkstra</span><span class="chip">BGP(시험 제외)</span></div>
+</header>
+
+<p class="src" style="margin-top:14px">이 스크립트 범위: 제5장(미업로드) — 페이지 번호 확인 불가 · 제4장 p.4·8·11과 연결됨</p>
+<nav class="tabs">
+  <button class="tab active" data-i="1"><span class="tnum">01</span>개요·AS</button>
+  <button class="tab" data-i="2"><span class="tnum">02</span>Distance Vector</button>
+  <button class="tab" data-i="3"><span class="tnum">03</span>DV 갱신 규칙·RIP</button>
+  <button class="tab" data-i="4"><span class="tnum">04</span>Link State·Flooding</button>
+  <button class="tab" data-i="5"><span class="tnum">05</span>Dijkstra 실습</button>
+  <button class="tab" data-i="6"><span class="tnum">06</span>BGP·시험 안내</button>
+</nav>
+
+<!-- 1 -->
+<section class="panel active" data-i="1">
+  <div class="phead"><div class="pn">1</div><div><h2>라우팅 개요 — 제어평면과 AS</h2><div class="pg">제4장 p.4 · p.8 · p.11 연계 / 제5장(미업로드)</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제4장 · p.4 (복습)</div>
+    <h3>제어평면에서 하는 일</h3>
+    <p class="lead">라우팅 알고리즘 = 출발지에서 목적지까지 <b>최적(최소 비용) 경로</b>를 찾는 것.</p>
+    <div class="grid">
+      <div class="mini"><div class="mt">방식 1 · SDN</div><div class="mv">원격 서버에서 실행</div><div class="ms">원격 컨트롤러가 계산해 각 라우터에 포워딩 테이블을 내려보냄</div></div>
+      <div class="mini"><div class="mt">방식 2 · 분산</div><div class="mv">각 라우터에서 실행</div><div class="ms">라우터마다 제어평면 기능을 수행하며 서로 정보를 교환</div></div>
+    </div>
+    <p class="muted" style="margin-top:10px">경로는 정적으로 정할 수도 있지만, 이 수업의 관심사는 <b>동적으로</b> 경로를 갱신하는 방법이다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>AS (Autonomous System, 자율 시스템)</h3>
+    <p>인터넷은 관리자가 하나가 아니라 여러 사업자로 나뉜다. <b>한 사업자가 관리하는 도메인</b>을 하나의 AS라고 한다.</p>
+    <ul>
+      <li>예: KT가 관리하는 라우터 집합과 SKT가 관리하는 라우터 집합은 <b>서로 다른 AS</b> — KT 라우터를 SKT 관리자가 관리할 수 없다.</li>
+      <li>따라서 <b>AS 내부 라우팅</b>과 <b>AS 간 라우팅</b>은 프로토콜이 달라야 한다.</li>
+    </ul>
+    <div class="diag">
+      <svg viewBox="0 0 560 150" role="img" aria-label="AS 내부와 AS 간 라우팅">
+        <rect x="20" y="20" width="200" height="110" rx="14" fill="var(--accent-soft)" stroke="var(--accent-line)" stroke-dasharray="5 4"/>
+        <text x="120" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">AS 1 (예: KT)</text>
+        <text x="120" y="100" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">intra-domain: RIP / OSPF</text>
+        <rect x="340" y="20" width="200" height="110" rx="14" fill="var(--green-bg)" stroke="var(--green-border)" stroke-dasharray="5 4"/>
+        <text x="440" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="var(--green)">AS 2 (예: SKT)</text>
+        <text x="440" y="100" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">intra-domain: RIP / OSPF</text>
+        <g fill="var(--surface-2)" stroke="var(--text-secondary)"><circle cx="80" cy="70" r="9"/><circle cx="130" cy="62" r="9"/><circle cx="195" cy="72" r="9"/><circle cx="365" cy="72" r="9"/><circle cx="430" cy="62" r="9"/><circle cx="490" cy="70" r="9"/></g>
+        <g stroke="var(--text-muted)"><path d="M89 68L121 63M139 63L186 70M374 70L421 63M439 63L481 68"/></g>
+        <path d="M204 72 L356 72" stroke="var(--amber-accent)" stroke-width="2.2"/>
+        <text x="280" y="64" text-anchor="middle" font-size="12" font-weight="600" fill="var(--amber)">BGP</text>
+        <text x="280" y="88" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">inter-domain</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제4장 · p.8 · p.11 / 제5장</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>프로토콜 ↔ 알고리즘 대응표<span class="badge-exam">중요</span></h3>
+    <table class="dtbl">
+      <tr><th>구분</th><th>프로토콜</th><th>규모</th><th>알고리즘</th></tr>
+      <tr><td>AS 내부 (intra)</td><td><b>RIP</b></td><td>소규모</td><td>Distance Vector</td></tr>
+      <tr><td>AS 내부 (intra)</td><td><b>OSPF</b></td><td>대규모 · 사업자 내부</td><td>Link State (+ Dijkstra)</td></tr>
+      <tr><td>AS 간 (inter)</td><td><b>BGP</b></td><td>사업자 ↔ 사업자</td><td>Path Vector</td></tr>
+    </table>
+    <ul>
+      <li>프로토콜 = 라우팅 알고리즘 <b>+ α</b> (정보를 어떤 메시지로, 언제 주고받을지 등).</li>
+      <li>Distance Vector와 Path Vector는 <b>인접 라우터/인접 도메인과 벡터 값을 교환</b>한다는 점에서 비슷하다.</li>
+      <li>Link State 알고리즘 안에서 쓰이는 최소 비용 경로 알고리즘이 <b>Dijkstra</b>.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="panel" data-i="2">
+  <div class="phead"><div class="pn">2</div><div><h2>Distance Vector — 포워딩 테이블 만들기</h2><div class="pg">제5장(미업로드) · RIP 예제</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>예제 토폴로지</h3>
+    <div class="diag">
+      <svg viewBox="0 0 520 270" role="img" aria-label="5노드 토폴로지 A-B 5, A-C 2, A-D 3, B-C 4, B-E 3, C-E 4">
+        <g stroke="var(--border-strong)" stroke-width="2">
+          <line x1="130" y1="115" x2="270" y2="50"/><line x1="130" y1="115" x2="270" y2="190"/><line x1="130" y1="115" x2="130" y2="230"/>
+          <line x1="270" y1="50" x2="270" y2="190"/><line x1="270" y1="50" x2="410" y2="120"/><line x1="270" y1="190" x2="410" y2="120"/>
+        </g>
+        <g font-size="13" font-weight="700" fill="var(--amber)" text-anchor="middle">
+          <text x="190" y="72">5</text><text x="190" y="170">2</text><text x="115" y="178">3</text><text x="285" y="125">4</text><text x="350" y="76">3</text><text x="350" y="172">4</text>
+        </g>
+        <g fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5">
+          <circle cx="130" cy="115" r="20"/><circle cx="270" cy="50" r="20"/><circle cx="270" cy="190" r="20"/><circle cx="130" cy="230" r="20"/><circle cx="410" cy="120" r="20"/>
+        </g>
+        <g font-size="15" font-weight="700" fill="var(--accent)" text-anchor="middle" dominant-baseline="central">
+          <text x="130" y="115">A</text><text x="270" y="50">B</text><text x="270" y="190">C</text><text x="130" y="230">D</text><text x="410" y="120">E</text>
+        </g>
+      </svg>
+      <div class="cap">링크 비용: A–B 5, A–C 2, A–D 3, B–C 4, B–E 3, C–E 4 (Tab 5 Dijkstra에서도 같은 토폴로지 사용)</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>테이블 구조 — 3개 컬럼</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">① 목적지</div><div class="mv">Destination</div><div class="ms">어느 노드로 갈 것인가</div></div>
+      <div class="mini"><div class="mt">② 비용</div><div class="mv">Cost</div><div class="ms">그 목적지까지의 최소 비용</div></div>
+      <div class="mini"><div class="mt">③ 인접 노드</div><div class="mv">Next hop</div><div class="ms">현재 노드에서 다음에 보낼 노드</div></div>
+    </div>
+    <p class="muted" style="margin-top:10px">초기 테이블: 자기 자신은 0, <b>직접 연결된 인접 노드의 비용은 안다</b>(링크에 붙어 있으므로). 연결 안 된 노드는 모르므로 <b>∞</b>, 인접 노드도 없음(–).</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>A의 테이블 갱신 과정 (단계별)<span class="badge-exam">시험</span></h3>
+    <p>인접 노드(B, C, D)가 자기 테이블을 보내면, <b>받은 값 + 그 인접 노드까지의 링크 비용</b>을 계산해 현재 값보다 작으면 갱신한다.</p>
+    <div class="stepper" id="dvStep">
+      <div class="sbtns">
+        <button class="sbtn on" data-s="0">초기</button><button class="sbtn" data-s="1">B 수신</button><button class="sbtn" data-s="2">C 수신</button><button class="sbtn" data-s="3">D 수신 · 최종</button>
+      </div>
+      <div class="sbody" id="dvBody"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>다른 노드도 같은 방식 — D 노드 예</h3>
+    <p>D는 A와만 연결(비용 3). A의 테이블(A0, B5, C2, D3, E∞)을 받아 <b>+3</b>:</p>
+    <table class="dtbl">
+      <tr><th>목적지</th><th class="m">A</th><th class="m">B</th><th class="m">C</th><th class="m">D</th><th class="m">E</th></tr>
+      <tr><td>D 초기</td><td class="c">3 A</td><td class="c">∞</td><td class="c">∞</td><td class="c">0</td><td class="c">∞</td></tr>
+      <tr><td>A 수신 후</td><td class="c">3 A</td><td class="c if2">8 A</td><td class="c if2">5 A</td><td class="c">0</td><td class="c">∞</td></tr>
+      <tr><td>A가 E6을 알게 된 뒤</td><td class="c">3 A</td><td class="c">8 A</td><td class="c">5 A</td><td class="c">0</td><td class="c if2">9 A</td></tr>
+    </table>
+    <p class="muted">D는 어디로 가든 인접 노드가 A뿐이므로 next hop은 모두 A.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>Distance Vector의 특징</h3>
+    <ul>
+      <li>정보는 오직 <b>인접(직접 연결된) 라우터</b>로부터만 받는다. 멀리 떨어진 라우터로부터 직접 받지 않는다.</li>
+      <li>하지만 인접 노드도 자기 이웃에게서 계속 갱신받으므로, 이 과정을 <b>30초마다 반복</b>하면 결국 모든 노드가 최적 경로 정보를 갖게 된다(∞가 사라짐).</li>
+      <li>단점: 라우터 수가 많으면 끝의 라우터 정보가 홉마다 전달되어 오는 데 <b>수렴 시간이 오래 걸린다</b> → <b>소규모 네트워크</b>에 적합.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="panel" data-i="3">
+  <div class="phead"><div class="pn">3</div><div><h2>DV 갱신 규칙과 RIP 메시지</h2><div class="pg">제5장(미업로드)</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>갱신 판단 순서 — "인접 노드를 먼저 본다"<span class="badge-exam">주의</span></h3>
+    <div class="flow">
+      <div class="fnode">받은 목적지가 테이블에 있는가?</div>
+      <div class="fbranch">
+        <div class="fcol"><div class="flab">없음</div><div class="fres ok">추가</div></div>
+        <div class="fcol"><div class="flab">있음 → next hop 비교</div>
+          <div class="fbranch in">
+            <div class="fcol"><div class="flab">같음</div><div class="fres ok">무조건 갱신<br><small>비용이 늘어도</small></div></div>
+            <div class="fcol"><div class="flab">다름 → 비용 비교</div>
+              <div class="fbranch in">
+                <div class="fcol"><div class="flab">더 작음</div><div class="fres ok">갱신<br><small>새 경로 발견</small></div></div>
+                <div class="fcol"><div class="flab">크거나 같음</div><div class="fres no">무시</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>케이스 1 — next hop이 다르고 더 싸다 → 갱신</h3>
+    <p>A가 <span class="tag">E 6 C</span>를 갖고 있는데, 링크 비용이 바뀌어 B를 거치면 E까지 4가 된다는 정보가 B로부터 왔다.</p>
+    <div class="cmp"><span class="tag">E 6 C</span><span class="arrow">vs</span><span class="tag tcp">E 4 B</span><span class="arrow">→</span><b>E 4 B로 갱신</b></div>
+    <p class="muted">인접 노드가 다르다 = 새로운 경로가 발견됐다. 그 비용이 더 작으니 바꾼다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>케이스 2 — next hop이 같고 비용이 올랐다 → 그래도 갱신</h3>
+    <p>A가 <span class="tag">E 6 C</span>를 갖고 있는데, C–E 링크 비용이 올라 C로부터 받은 값으로 계산하면 <span class="tag rose">E 8 C</span>가 된다.</p>
+    <ul>
+      <li>비용은 더 커졌지만 <b>인접 노드가 동일(C)</b> → 같은 경로의 링크 값이 바뀐 것.</li>
+      <li>기존 6은 <b>오래된(stale) 정보</b>이므로, 커지더라도 새 값 8로 갱신해야 한다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>RIP 메시지와 타이머</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">Request</div><div class="mv">요청</div><div class="ms">부팅 시, 그리고 일정 시간마다 인접 라우터에 요청</div></div>
+      <div class="mini"><div class="mt">Response</div><div class="mv">응답 · 30초 주기</div><div class="ms">인접 라우터로부터 30초 간격으로 응답을 받아 테이블 갱신</div></div>
+      <div class="mini"><div class="mt">Timeout</div><div class="mv">경로 삭제</div><div class="ms">일정 시간 동안 해당 목적지 정보가 안 오면 문제가 있다고 보고 테이블에서 삭제</div></div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <div class="cpg">부연</div>
+    <h3>RIP 타이머 값<span class="note-tag">부연설명</span></h3>
+    <p>녹음에서 삭제 시간이 불분명하게 들렸다. RIP 표준(RFC 2453)에서는 <b>180초</b> 동안 갱신이 없으면 경로를 무효(metric 16 = ∞)로 처리하고, 이후 가비지 타이머(120초)가 지나면 삭제한다. 또 RIP의 비용은 보통 <b>홉 수</b>이며 최대 15홉까지만 허용된다(교수님도 "홉 수만 고려하면 간단하다"고 언급).</p>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="panel" data-i="4">
+  <div class="phead"><div class="pn">4</div><div><h2>Link State (OSPF) — 토폴로지 DB와 Flooding</h2><div class="pg">제5장(미업로드)</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>RIP vs OSPF 핵심 차이<span class="badge-exam">중요</span></h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">RIP · Distance Vector</div><div class="mv">인접 노드에게서만</div><div class="ms">이웃이 가진 거리 벡터를 받아 계산</div></div>
+      <div class="mini"><div class="mt">OSPF · Link State</div><div class="mv">모든 노드에게서</div><div class="ms">링크 상태 변화를 전체로 받아 직접 최단 경로 계산</div></div>
+    </div>
+    <p style="margin-top:10px">OSPF는 사업자 내부·현장 라우터 사이에서 <b>가장 많이 쓰이는</b> 전형적인 프로토콜.</p>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>동작 흐름</h3>
+    <div class="steps">
+      <div class="st"><span class="sn">1</span><div><b>토폴로지 DB 보유</b><br><span class="muted">각 노드는 네트워크 토폴로지 정보를 미리 갖고 있다. 토폴로지는 기본적으로 잘 안 변한다.</span></div></div>
+      <div class="st"><span class="sn">2</span><div><b>링크 상태 변화 감지</b><br><span class="muted">대역폭·장애 등 링크 상태(비용)는 시간에 따라 계속 변한다. 예: 링크 값이 5 → 4.</span></div></div>
+      <div class="st"><span class="sn">3</span><div><b>Flooding으로 전파</b><br><span class="muted">변화를 감지한 노드가 홍수처럼 모든 노드에 링크 상태 패킷을 퍼뜨린다.</span></div></div>
+      <div class="st"><span class="sn">4</span><div><b>Dijkstra 실행</b><br><span class="muted">토폴로지 + 링크 상태가 모두 채워지면 각 노드가 직접 최소 비용 경로를 계산해 포워딩 테이블을 만든다.</span></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>Flooding (플러딩)</h3>
+    <div class="diag">
+      <svg viewBox="0 0 520 170" role="img" aria-label="플러딩 전파">
+        <g stroke="var(--border-strong)" stroke-width="1.5">
+          <line x1="70" y1="85" x2="190" y2="40"/><line x1="70" y1="85" x2="190" y2="130"/><line x1="190" y1="40" x2="190" y2="130"/><line x1="190" y1="40" x2="320" y2="40"/><line x1="190" y1="130" x2="320" y2="130"/><line x1="320" y1="40" x2="450" y2="85"/><line x1="320" y1="130" x2="450" y2="85"/>
+        </g>
+        <g stroke="var(--amber-accent)" stroke-width="2.4" fill="none" stroke-linecap="round">
+          <path d="M84 77 L170 47"/><path d="M84 93 L170 123"/><path d="M206 40 L300 40"/><path d="M206 130 L300 130"/><path d="M336 46 L432 79"/>
+        </g>
+        <g fill="var(--surface-2)" stroke="var(--text-secondary)" stroke-width="1.3"><circle cx="70" cy="85" r="15"/><circle cx="190" cy="40" r="15"/><circle cx="190" cy="130" r="15"/><circle cx="320" cy="40" r="15"/><circle cx="320" cy="130" r="15"/><circle cx="450" cy="85" r="15"/></g>
+        <circle cx="70" cy="85" r="15" fill="var(--amber-bg)" stroke="var(--amber-accent)" stroke-width="2"/>
+        <text x="70" y="89" text-anchor="middle" font-size="12" font-weight="700" fill="var(--amber)">A</text>
+        <text x="450" y="125" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">중복 수신은 한 번만 처리·전달</text>
+        <text x="70" y="125" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">변화 감지</text>
+      </svg>
+      <div class="cap">A가 링크 상태 변화를 감지 → 이웃에게 전송 → 이웃이 다시 자기 이웃에게… (중복되지 않게)</div>
+    </div>
+    <ul>
+      <li>각 노드는 받은 플러딩 패킷을 다시 이웃에게 보낸다 — <b>홍수가 퍼지듯</b> 전체로 전파.</li>
+      <li>두 경로로 겹쳐 오는 정보는 <b>하나만 보낸다</b> — 불필요한 트래픽이 생기지 않도록 중복 방지.</li>
+      <li>플러딩 패킷을 받은 노드는 자기 링크 상태 정보를 갱신한다.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="panel" data-i="5">
+  <div class="phead"><div class="pn">5</div><div><h2>Dijkstra — A 노드의 최소 비용 트리</h2><div class="pg">제5장(미업로드) · 같은 토폴로지</div></div></div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>준비물 — 임시 노드 / 영구 노드</h3>
+    <div class="grid">
+      <div class="mini"><div class="mt">Tentative</div><div class="mv">임시 노드 리스트</div><div class="ms">후보 경로들. 비용이 가장 작은 것을 영구로 옮긴다</div></div>
+      <div class="mini"><div class="mt">Permanent</div><div class="mv">영구 노드 리스트</div><div class="ms">최소 비용이 확정된 노드</div></div>
+      <div class="mini"><div class="mt">종료 조건</div><div class="mv">임시 리스트가 빔</div><div class="ms">더 들어올 노드가 없으면 끝</div></div>
+    </div>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>단계별 실행 (A 기준)<span class="badge-exam">시험</span></h3>
+    <div class="stepper" id="djStep">
+      <div class="sbtns">
+        <button class="sbtn on" data-s="0">1</button><button class="sbtn" data-s="1">2</button><button class="sbtn" data-s="2">3</button><button class="sbtn" data-s="3">4</button><button class="sbtn" data-s="4">5 · 종료</button>
+      </div>
+      <div class="sbody" id="djBody"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3>결과 — A의 포워딩 테이블</h3>
+    <table class="dtbl">
+      <tr><th>목적지</th><th>비용</th><th>인접 노드(next hop)</th></tr>
+      <tr><td>A</td><td class="c">0</td><td class="c">–</td></tr>
+      <tr><td>B</td><td class="c">5</td><td class="c">B</td></tr>
+      <tr><td>C</td><td class="c">2</td><td class="c">C</td></tr>
+      <tr><td>D</td><td class="c">3</td><td class="c">D</td></tr>
+      <tr><td>E</td><td class="c">6</td><td class="c">C</td></tr>
+    </table>
+    <p class="muted">Distance Vector로 수렴시킨 결과(Tab 2 최종)와 동일하다. E는 A→C→E(2+4).</p>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>시험 출제 방식 & 채점 포인트<span class="badge-exam">시험</span></h3>
+    <ul>
+      <li><b>다른 토폴로지</b>(각도·비용을 바꾼 것)를 주고, 특정 노드(예: C, E)를 중심으로 <b>테이블을 구성하라</b>고 낸다.</li>
+      <li>임시 노드 → 영구 노드로 옮긴 뒤, <b>새 영구 노드의 인접 노드를 반드시 확인·갱신</b>해야 한다. 안 하면 최적 경로가 안 나온다.</li>
+      <li>사람은 눈으로 보면 최소 비용 트리가 바로 보인다 — 하지만 <b>과정은 다 틀리고 마지막 답만 맞는 답안</b>은 알고리즘으로 푼 게 아니다. 과정이 맞아야 한다.</li>
+      <li>"안 해본 사람은 반드시 헤맨다" — <b>직접 여러 번 풀어 볼 것.</b></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="panel" data-i="6">
+  <div class="phead"><div class="pn">6</div><div><h2>BGP · 기말 시험 · 과제 안내</h2><div class="pg">강의 마무리</div></div></div>
+
+  <div class="card imp">
+    <div class="cpg">제5장 · 페이지 미확인</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>BGP — 시험 범위에서 제외<span class="badge-exam">범위</span></h3>
+    <ul>
+      <li>BGP(Border Gateway Protocol): AS 간 라우팅, <b>Path Vector</b> 알고리즘. 인접 AS로부터 경로 정보를 받는다는 점에서 Distance Vector와 로직이 비슷하다.</li>
+      <li>고려할 상황이 많고 규모가 커서 복잡 → <b>이번 시험 범위에서 제외.</b></li>
+      <li>지난 시간 사례(카카오): 다른 라우터가 카카오 서버가 실제 위치(E 노드 아래)가 아닌 <b>C 쪽에 붙어 있는 것처럼</b> 잘못된 경로 정보를 받아 그쪽으로 메시지를 보냄 → 서버를 찾지 못하는 상태가 됨.</li>
+    </ul>
+  </div>
+
+  <div class="card imp">
+    <div class="cpg">시험 안내</div>
+    <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>기말 시험<span class="badge-exam">시험</span></h3>
+    <ul>
+      <li>일정: <b>다음 주 수요일</b> (녹음상 "7시"로 들림 — 공지로 재확인) · <b>월요일 수업 없음</b>.</li>
+      <li>출제 범위가 넓다 — 특히 <b>TCP·IP</b> 쪽 내용이 많을 것. 모든 게 나온다고 보장은 못 하지만 공부 안 하면 실수한다.</li>
+      <li><b>서브넷 만들기</b>: 2진수·16진수 변환을 제대로 못 하면 완전히 헤맨다. 서브넷 마스크 계산 연습 필수.</li>
+      <li><b>과제 3 연습문제</b>(교수님이 지정한 문제까지)를 반드시 풀어보고 시험 볼 것.</li>
+      <li>라우팅 테이블 구성(DV · Dijkstra)도 여러 번 직접 연습.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="cpg">과제 안내</div>
+    <h3>NAT 실습 과제</h3>
+    <p>과제는 2개 — ① 연습문제, ② <b>NAT 실습</b>.</p>
+    <ul>
+      <li>요구사항: <b>모바일(셀룰러)망</b>과 <b>와이파이(사설 IP)망</b>을 서로 연결해 데이터를 주고받고, 실제로 오가는지 확인(캡처).</li>
+      <li>기숙사·학교 와이파이는 이미 학교 망 뒤(이중 NAT 등)라 잘 안 될 수 있다.</li>
+      <li>대안 1: <b>집</b>에서 하기 (가장 확실).</li>
+      <li>대안 2: <b>친구</b>의 와이파이 망에 연결된 PC의 공인 IP로 모바일에서 ping → 친구가 캡처해 주면 그걸로 제출.</li>
+      <li>클라우드 서버(AWS 등) 이용은 가능할 수도 있으나 교수님도 확인 안 해봄 — 다른 방법을 찾으면 그 방법을 설명해 제출해도 된다.</li>
+    </ul>
+  </div>
+</section>
+
+<div class="footer">컴퓨터네트워크 · 14주차 1차시 &nbsp;·&nbsp; 라우팅 알고리즘(RIP·OSPF) — 강의자료 제5장 미업로드, 제4장 p.4·8·11 연계 &nbsp;·&nbsp; 강의 녹음 재구성</div>
+</div>
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.tab');
+  var panels=document.querySelectorAll('.panel');
+  function go(i){
+    tabs.forEach(function(t){t.classList.toggle('active',t.dataset.i==i);});
+    panels.forEach(function(p){p.classList.toggle('active',p.dataset.i==i);});
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  tabs.forEach(function(t){t.addEventListener('click',function(){go(t.dataset.i);});});
+
+  var N=['A','B','C','D','E'];
+  function row(label,cells,upd){
+    var h='<tr><td>'+label+'</td>';
+    cells.forEach(function(c,k){h+='<td class="c'+(upd&&upd.indexOf(k)>=0?' upd':'')+'">'+c+'</td>';});
+    return h+'</tr>';
+  }
+  function head(){return '<tr><th>목적지</th>'+N.map(function(n){return '<th class="m">'+n+'</th>';}).join('')+'</tr>';}
+  var dv=[
+    {t:head()+row('A 테이블',['0 –','5 B','2 C','3 D','∞ –']),
+     n:'직접 연결된 B(5)·C(2)·D(3)만 알고, E는 모른다(∞).'},
+    {t:head()+row('B가 보낸 값',['5','0','4','∞','3'])+row('+5 (A→B)',['10','5','9','∞','8'])+row('A 테이블',['0 –','5 B','2 C','3 D','8 B'],[4]),
+     n:'E: ∞ → <b>8 B</b>로 갱신(B를 거치면 갈 수 있다). 나머지는 기존 값이 더 작으므로 유지.'},
+    {t:head()+row('C가 보낸 값',['2','4','0','∞','4'])+row('+2 (A→C)',['4','6','2','∞','6'])+row('A 테이블',['0 –','5 B','2 C','3 D','6 C'],[4]),
+     n:'E: 8 B vs 6 C → 더 작은 <b>6 C</b>로 갱신. B는 6 > 5라 유지.'},
+    {t:head()+row('D가 보낸 값',['3','∞','∞','0','∞'])+row('+3 (A→D)',['6','∞','∞','3','∞'])+row('A 최종',['0 –','5 B','2 C','3 D','6 C']),
+     n:'D는 A 외에 연결이 없어 새 정보 없음 → 변화 없음. 최종: <b>B 5 B · C 2 C · D 3 D · E 6 C</b>.'}
+  ];
+  function pills(a){return a.map(function(x){return '<span class="pill '+(x[1]||'')+'">'+x[0]+'</span>';}).join('');}
+  function lists(p,t,n){return '<div class="lists"><div class="lbox"><div class="lt">영구 노드</div>'+pills(p)+'</div><div class="lbox"><div class="lt">임시 노드</div>'+(t.length?pills(t):'<span class="muted">(비어 있음)</span>')+'</div></div><p class="snote">'+n+'</p>';}
+  var dj=[
+    lists([['A 0','perm']],[['B 5 (A)','new'],['C 2 (A)','new'],['D 3 (A)','new']],'A(0)를 영구로. A의 인접 노드 B·C·D를 비용과 함께 임시 리스트에 넣는다.'),
+    lists([['A 0','perm'],['C 2','perm new']],[['B 5'],['D 3'],['E 6 (C)','new']],'임시 중 최소인 <b>C 2</b>를 영구로. C의 인접 확인: B는 2+4=6 > 5 → 유지, E는 2+4=6 → 새로 추가.'),
+    lists([['A 0','perm'],['C 2','perm'],['D 3','perm new']],[['B 5'],['E 6']],'최소인 <b>D 3</b>을 영구로. D는 A 외 인접 노드가 없어 더 전개할 것 없음.'),
+    lists([['A 0','perm'],['C 2','perm'],['D 3','perm'],['B 5','perm new']],[['E 6']],'최소인 <b>B 5</b>를 영구로. B의 인접 확인: C는 이미 영구, E는 5+3=8 > 6 → 유지.'),
+    lists([['A 0','perm'],['C 2','perm'],['D 3','perm'],['B 5','perm'],['E 6','perm new']],[],'<b>E 6</b>을 영구로. 임시 리스트가 비었으므로 종료 → 최소 비용 트리 완성.')
+  ];
+  function bind(id,bodyId,fn,len){
+    var box=document.getElementById(id); if(!box) return;
+    var btns=box.querySelectorAll('.sbtn'); var body=document.getElementById(bodyId);
+    function show(s){btns.forEach(function(b){b.classList.toggle('on',b.dataset.s==s);});body.innerHTML=fn(s);}
+    btns.forEach(function(b){b.addEventListener('click',function(){show(+b.dataset.s);});});
+    show(0);
+  }
+  bind('dvStep','dvBody',function(s){return '<table class="dtbl">'+dv[s].t+'</table><p class="snote">'+dv[s].n+'</p>';});
+  bind('djStep','djBody',function(s){return dj[s];});
+})();
+</script>
+
+</body>
+</html>
