@@ -554,7 +554,7 @@ tcp.port == 6211                <span class="cm"># 특정 포트 흐름만</span
         <line x1="92" y1="144" x2="428" y2="162" stroke="var(--green)" stroke-width="2.2" marker-end="url(#f1)"/>
         <text x="250" y="150" text-anchor="middle" font-size="11.5" fill="var(--green)" font-weight="650">④ ACK</text>
         <rect x="18" y="168" width="150" height="26" rx="6" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
-        <text x="93" y="185" text-anchor="middle" font-size="10.5" fill="var(--amber)" font-weight="600">TIME_WAIT (약 20초 대기)</text>
+        <text x="93" y="185" text-anchor="middle" font-size="9.5" fill="var(--amber)" font-weight="600">TIME_WAIT (2×MSL ≈ 20초)</text>
         <defs>
           <marker id="f1" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L7,4 L0,8 z" fill="var(--rose)"/></marker>
           <marker id="f2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L7,4 L0,8 z" fill="var(--green)"/></marker>
@@ -567,7 +567,7 @@ tcp.port == 6211                <span class="cm"># 특정 포트 흐름만</span
   <div class="card imp">
     <h3><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 21l1.4-6.8L2.2 9.6l6.9-.7z"/></svg>TIME_WAIT — 왜 바로 종료하지 않고 20초 기다릴까<span class="badge-exam">시험·중요</span></h3>
     <div class="cpg">제3장-3 · p.14 (timed wait)</div>
-    <p class="lead">클라이언트는 마지막 ACK를 보낸 뒤 <b>곧바로 종료하지 않고</b> 약 <b>20초(Timed Wait)</b>를 기다렸다가 종료한다. 왜?</p>
+    <p class="lead">클라이언트는 마지막 ACK를 보낸 뒤 <b>곧바로 종료하지 않고</b> 약 <b>20초(= 2×MSL, Timed Wait)</b>를 기다렸다가 종료한다. 왜?</p>
     <ul>
       <li>만약 그 <b>마지막 ACK가 손실</b>되면, 서버는 ACK를 못 받아 <b>종료하지 못한다.</b></li>
       <li>이미 클라이언트가 죽어버렸다면 서버는 응답받을 상대가 없어 <b>좀비(zombie) 프로세스</b>로 남는다.</li>
@@ -598,29 +598,49 @@ tcp.port == 6211                <span class="cm"># 특정 포트 흐름만</span
     <div class="cpg">제3장-3 · p.15 (클라이언트 측)</div>
     <h3>클라이언트 측 상태 전이</h3>
     <div class="diag">
-      <svg viewBox="0 0 560 130" role="img" aria-label="클라이언트 상태 전이도">
-        <g font-size="11" font-family="var(--mono)">
-          <rect x="10" y="48" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
-          <text x="53" y="69" text-anchor="middle" fill="var(--text-primary)">CLOSED</text>
-          <rect x="130" y="48" width="96" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
-          <text x="178" y="69" text-anchor="middle" fill="var(--accent)">SYN_SENT</text>
-          <rect x="260" y="48" width="104" height="34" rx="7" fill="var(--green-bg)" stroke="var(--green-border)"/>
-          <text x="312" y="69" text-anchor="middle" fill="var(--green)">ESTABLISHED</text>
-          <rect x="398" y="48" width="96" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
-          <text x="446" y="69" text-anchor="middle" fill="var(--amber)">FIN_WAIT</text>
-          <rect x="398" y="96" width="150" height="28" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)" opacity=".7"/>
-          <text x="473" y="114" text-anchor="middle" fill="var(--amber)" font-size="10">TIME_WAIT → CLOSED</text>
-          <line x1="96" y1="65" x2="128" y2="65" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st)"/>
-          <text x="112" y="40" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN↑</text>
-          <line x1="226" y1="65" x2="258" y2="65" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st)"/>
-          <text x="242" y="40" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN-ACK↓/ACK↑</text>
-          <line x1="364" y1="65" x2="396" y2="65" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st)"/>
-          <text x="380" y="40" text-anchor="middle" font-size="9" fill="var(--text-muted)">FIN↑</text>
-          <line x1="446" y1="82" x2="446" y2="95" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st)"/>
+      <svg viewBox="0 0 600 210" role="img" aria-label="클라이언트 상태 전이도">
+        <g font-family="var(--mono)">
+          <!-- top row : 연결 설정 -->
+          <rect x="18" y="44" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
+          <text x="61" y="65" text-anchor="middle" font-size="10.5" fill="var(--text-primary)">CLOSED</text>
+          <rect x="168" y="44" width="92" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
+          <text x="214" y="65" text-anchor="middle" font-size="10.5" fill="var(--accent)">SYN_SENT</text>
+          <rect x="312" y="44" width="112" height="34" rx="7" fill="var(--green-bg)" stroke="var(--green-border)"/>
+          <text x="368" y="65" text-anchor="middle" font-size="10" fill="var(--green)">ESTABLISHED</text>
+          <rect x="476" y="44" width="100" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
+          <text x="526" y="65" text-anchor="middle" font-size="10.5" fill="var(--amber)">FIN_WAIT1</text>
+          <!-- bottom row : 연결 해제 -->
+          <rect x="476" y="150" width="100" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
+          <text x="526" y="171" text-anchor="middle" font-size="10.5" fill="var(--amber)">FIN_WAIT2</text>
+          <rect x="300" y="150" width="100" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
+          <text x="350" y="171" text-anchor="middle" font-size="10.5" fill="var(--amber)">TIME_WAIT</text>
+          <rect x="18" y="150" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
+          <text x="61" y="171" text-anchor="middle" font-size="10.5" fill="var(--text-primary)">CLOSED</text>
+          <!-- top arrows -->
+          <line x1="104" y1="61" x2="166" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="135" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN↑</text>
+          <line x1="260" y1="61" x2="310" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="285" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN-ACK↓ / ACK↑</text>
+          <line x1="424" y1="61" x2="474" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="449" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">FIN↑</text>
+          <!-- down -->
+          <line x1="526" y1="78" x2="526" y2="148" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="520" y="117" text-anchor="end" font-size="9" fill="var(--text-muted)">ACK↓</text>
+          <!-- bottom arrows (오른쪽 → 왼쪽) -->
+          <line x1="476" y1="167" x2="402" y2="167" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="438" y="142" text-anchor="middle" font-size="9" fill="var(--text-muted)">FIN↓ / ACK↑</text>
+          <line x1="300" y1="167" x2="106" y2="167" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#stc)"/>
+          <text x="200" y="142" text-anchor="middle" font-size="9" fill="var(--text-muted)">2*MSL 대기</text>
+          <!-- loop back : 마지막 CLOSED → 처음 CLOSED -->
+          <line x1="61" y1="148" x2="61" y2="80" stroke="var(--amber-accent)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#stcL)"/>
+          <text x="112" y="117" text-anchor="start" font-size="8.5" fill="var(--amber)">↑ 종료 후 초기 상태로</text>
         </g>
-        <defs><marker id="st" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--text-muted)"/></marker></defs>
+        <defs>
+          <marker id="stc" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--text-muted)"/></marker>
+          <marker id="stcL" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--amber-accent)"/></marker>
+        </defs>
       </svg>
-      <div class="cap">CLOSED → (SYN 보냄) SYN_SENT → (SYN-ACK 받고 ACK) ESTABLISHED → (FIN 보냄) FIN_WAIT → TIME_WAIT → CLOSED</div>
+      <div class="cap">CLOSED →(SYN↑)→ SYN_SENT →(SYN-ACK↓/ACK↑)→ ESTABLISHED →(FIN↑)→ FIN_WAIT1 →(ACK↓)→ FIN_WAIT2 →(FIN↓/ACK↑)→ TIME_WAIT →(2×MSL 대기)→ CLOSED → (처음 CLOSED로 복귀)</div>
     </div>
   </div>
 
@@ -628,26 +648,49 @@ tcp.port == 6211                <span class="cm"># 특정 포트 흐름만</span
     <div class="cpg">제3장-3 · p.16 (서버 측)</div>
     <h3>서버 측 상태 전이</h3>
     <div class="diag">
-      <svg viewBox="0 0 560 100" role="img" aria-label="서버 상태 전이도">
-        <g font-size="11" font-family="var(--mono)">
-          <rect x="10" y="40" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
-          <text x="53" y="61" text-anchor="middle" fill="var(--text-primary)">CLOSED</text>
-          <rect x="130" y="40" width="80" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
-          <text x="170" y="61" text-anchor="middle" fill="var(--accent)">LISTEN</text>
-          <rect x="244" y="40" width="104" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
-          <text x="296" y="61" text-anchor="middle" fill="var(--accent)" font-size="10">SYN_RCVD</text>
-          <rect x="382" y="40" width="104" height="34" rx="7" fill="var(--green-bg)" stroke="var(--green-border)"/>
-          <text x="434" y="61" text-anchor="middle" fill="var(--green)">ESTABLISHED</text>
-          <line x1="96" y1="57" x2="128" y2="57" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st2)"/>
-          <text x="112" y="32" text-anchor="middle" font-size="9" fill="var(--text-muted)">대기</text>
-          <line x1="210" y1="57" x2="242" y2="57" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st2)"/>
-          <text x="226" y="32" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN↓</text>
-          <line x1="348" y1="57" x2="380" y2="57" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#st2)"/>
-          <text x="364" y="32" text-anchor="middle" font-size="9" fill="var(--text-muted)">ACK↓</text>
+      <svg viewBox="0 0 600 210" role="img" aria-label="서버 상태 전이도">
+        <g font-family="var(--mono)">
+          <!-- top row : 연결 설정 -->
+          <rect x="18" y="44" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
+          <text x="61" y="65" text-anchor="middle" font-size="10.5" fill="var(--text-primary)">CLOSED</text>
+          <rect x="168" y="44" width="92" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
+          <text x="214" y="65" text-anchor="middle" font-size="10.5" fill="var(--accent)">LISTEN</text>
+          <rect x="312" y="44" width="104" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent-line)"/>
+          <text x="364" y="65" text-anchor="middle" font-size="10" fill="var(--accent)">SYN_RCVD</text>
+          <rect x="472" y="44" width="112" height="34" rx="7" fill="var(--green-bg)" stroke="var(--green-border)"/>
+          <text x="528" y="65" text-anchor="middle" font-size="10" fill="var(--green)">ESTABLISHED</text>
+          <!-- bottom row : 연결 해제 -->
+          <rect x="472" y="150" width="112" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
+          <text x="528" y="171" text-anchor="middle" font-size="10" fill="var(--amber)">CLOSE_WAIT</text>
+          <rect x="300" y="150" width="104" height="34" rx="7" fill="var(--amber-bg)" stroke="var(--amber-border)"/>
+          <text x="352" y="171" text-anchor="middle" font-size="10" fill="var(--amber)">LAST_ACK</text>
+          <rect x="18" y="150" width="86" height="34" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)"/>
+          <text x="61" y="171" text-anchor="middle" font-size="10.5" fill="var(--text-primary)">CLOSED</text>
+          <!-- top arrows -->
+          <line x1="104" y1="61" x2="166" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="135" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">대기</text>
+          <line x1="260" y1="61" x2="310" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="285" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">SYN↓ / SYN-ACK↑</text>
+          <line x1="416" y1="61" x2="470" y2="61" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="443" y="36" text-anchor="middle" font-size="9" fill="var(--text-muted)">ACK↓</text>
+          <!-- down -->
+          <line x1="528" y1="78" x2="528" y2="148" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="522" y="117" text-anchor="end" font-size="9" fill="var(--text-muted)">FIN↓ / ACK↑</text>
+          <!-- bottom arrows (오른쪽 → 왼쪽) -->
+          <line x1="472" y1="167" x2="406" y2="167" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="438" y="142" text-anchor="middle" font-size="9" fill="var(--text-muted)">FIN↑</text>
+          <line x1="300" y1="167" x2="106" y2="167" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#sts)"/>
+          <text x="200" y="142" text-anchor="middle" font-size="9" fill="var(--text-muted)">ACK↓</text>
+          <!-- loop back : 마지막 CLOSED → 처음 CLOSED -->
+          <line x1="61" y1="148" x2="61" y2="80" stroke="var(--amber-accent)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#stsL)"/>
+          <text x="112" y="117" text-anchor="start" font-size="8.5" fill="var(--amber)">↑ 종료 후 초기 상태로</text>
         </g>
-        <defs><marker id="st2" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--text-muted)"/></marker></defs>
+        <defs>
+          <marker id="sts" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--text-muted)"/></marker>
+          <marker id="stsL" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L6,3.5 L0,7 z" fill="var(--amber-accent)"/></marker>
+        </defs>
       </svg>
-      <div class="cap">서버는 먼저 살아서 기다려야 한다: CLOSED → LISTEN → (SYN 받음) SYN_RCVD → (ACK 받음) ESTABLISHED</div>
+      <div class="cap">CLOSED → LISTEN →(SYN↓/SYN-ACK↑)→ SYN_RCVD →(ACK↓)→ ESTABLISHED →(FIN↓/ACK↑)→ CLOSE_WAIT →(FIN↑)→ LAST_ACK →(ACK↓)→ CLOSED → (처음 CLOSED로 복귀)</div>
     </div>
     <p class="muted">서버는 연결을 받으려면 <b>먼저 LISTEN 상태로 살아 있어야</b> 한다.</p>
   </div>
