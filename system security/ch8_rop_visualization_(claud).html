@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ROP 공격 원리 단계별 시각화</title>
-<meta name="claude:search" content="ROP(Return-Oriented Programming) 버퍼 오버플로우 공격의 원리를 단계별로 보여주는 인터랙티브 학습 페이지. 탭 1은 bar→bar→baz→pop;ret→system 기본 체인에서 ret 명령이 EIP·ESP·EBX 레지스터와 스택을 바꾸는 과정을, 탭 2는 setuid(0) 인자 0을 sprintf 4번으로 런타임에 만들어 root 권한을 복구하는 과정을 애니메이션한다. 이전/다음 버튼과 방향키로 조작하며 한국어 설명을 제공한다. SEED Lab 코드 재사용 공격 시각화.">
+<meta name="claude:search" content="ROP(Return-Oriented Programming) 버퍼 오버플로우 공격의 원리를 단계별로 보여주는 인터랙티브 학습 페이지. 탭 1은 bar→bar→baz→pop;ret→system 기본 체인에서 ret 명령이 EIP·ESP·EBP·EBX 레지스터와 스택을 바꾸는 과정을, 탭 2는 setuid(0) 인자 0을 sprintf 4번으로 런타임에 만들어 root 권한을 복구하는 과정을 애니메이션한다. 이전/다음 버튼과 방향키로 조작하며 한국어 설명을 제공한다. SEED Lab 코드 재사용 공격 시각화.">
 <style>
   :root{
     --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#2d3650;
@@ -22,7 +22,6 @@
   .sub{color:var(--muted);font-size:13.5px;text-align:center;}
   code{font-family:var(--mono);}
 
-  /* tabs */
   .tabs{display:flex;gap:8px;justify-content:center;margin:16px 0 18px;}
   .tab{background:var(--panel);border:1px solid var(--border);color:var(--muted);
     padding:10px 18px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;transition:.18s;}
@@ -41,7 +40,6 @@
   .card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
     margin:0 0 12px;font-weight:700;}
 
-  /* stack (mode A) */
   .hiaddr,.loaddr{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;margin:2px 0;}
   .cell{display:grid;grid-template-columns:92px 108px 1fr;align-items:center;gap:8px;
     border:1px solid var(--border);border-radius:7px;padding:7px 9px;margin:4px 0;
@@ -50,6 +48,7 @@
   .cell .val{color:var(--text);font-weight:600;}
   .cell .lbl{font-family:-apple-system,sans-serif;font-size:11.5px;color:var(--muted);text-align:right;}
   .cell.esp{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 14px rgba(76,194,255,.25);background:#13283a;}
+  .cell.ebpc{box-shadow:inset 4px 0 0 var(--warn);opacity:1 !important;}
   .cell.exec{border-color:var(--accent2);background:#14271c;}
   .cell.exec .val{color:var(--accent2);}
   .cell.arg{border-color:var(--arg);background:#241a33;}
@@ -58,10 +57,12 @@
   .esp-tag{position:absolute;right:-8px;top:50%;transform:translate(100%,-50%);
     background:var(--accent);color:#06121e;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;
     font-family:var(--mono);white-space:nowrap;}
+  .ebp-tag{position:absolute;left:-8px;top:50%;transform:translate(-100%,-50%);
+    background:var(--warn);color:#2a1800;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;
+    font-family:var(--mono);white-space:nowrap;}
   .divider{border-top:1px dashed var(--border);margin:10px 2px 6px;color:var(--muted);font-size:10.5px;text-align:center;}
   .divider span{background:var(--panel);padding:0 8px;position:relative;top:-8px;}
 
-  /* T-slot (mode B) */
   .tbox{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:16px;}
   .tbox .tt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700;}
   .tbytes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;}
@@ -83,14 +84,14 @@
   .block.past{opacity:.85;border-color:#2a4a37;}
   .block.past .bn{color:var(--accent2);}
 
-  /* registers */
   .regs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px;}
   .reg{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
   .reg.full{grid-column:1/3;}
   .reg .name{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.5px;}
-  .reg .rval{font-family:var(--mono);font-size:15px;font-weight:700;margin-top:3px;word-break:break-all;}
+  .reg .rval{font-family:var(--mono);font-size:14.5px;font-weight:700;margin-top:3px;word-break:break-all;}
   .reg.eip .rval{color:var(--accent2);}
   .reg.esp .rval{color:var(--accent);}
+  .reg.ebp .rval{color:var(--warn);}
   .reg.ebx .rval{color:var(--gold);}
   .reg .desc{font-size:11px;color:var(--muted);margin-top:2px;}
   .reg.changed{animation:flash .6s ease;}
@@ -104,6 +105,7 @@
     border-radius:8px;padding:14px 16px;margin-top:14px;font-size:14px;}
   .note b{color:var(--accent);}
   .note .k{font-family:var(--mono);background:#0b1a26;padding:1px 5px;border-radius:4px;font-size:12.5px;color:var(--accent2);}
+  .note .ko{font-family:var(--mono);background:#241a0e;padding:1px 5px;border-radius:4px;font-size:12.5px;color:var(--warn);}
   .note ul{margin:8px 0 0;padding-left:18px;}
   .note li{margin:3px 0;}
 
@@ -114,7 +116,7 @@
   .btn:disabled{background:var(--panel2);color:var(--muted);cursor:not-allowed;border:1px solid var(--border);}
   .btn.sec{background:var(--panel2);color:var(--text);border:1px solid var(--border);}
   .stepcount{font-size:13px;color:var(--muted);font-family:var(--mono);}
-  .legend{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:16px;font-size:11.5px;color:var(--muted);}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:16px;font-size:11.5px;color:var(--muted);}
   .legend span{display:inline-flex;align-items:center;gap:5px;}
   .sw{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid;}
   .hidden{display:none !important;}
@@ -135,21 +137,19 @@
   <div class="progress" id="progress"></div>
 
   <div class="grid">
-    <!-- LEFT -->
     <div class="card">
       <h2 id="leftTitle">🧠 가상 메모리 — 스택</h2>
-      <!-- Mode A: stack -->
       <div id="panelA">
         <div class="hiaddr">▲ 높은 주소 (0xffffffff 방향)</div>
         <div id="stack"></div>
         <div class="loaddr">▼ 낮은 주소 — 스택은 이 방향으로 자람</div>
         <div class="legend">
           <span><i class="sw" style="border-color:var(--accent);background:#13283a"></i>ESP 위치</span>
+          <span><i class="sw" style="border-color:var(--warn);background:#241a0e"></i>EBP 위치</span>
           <span><i class="sw" style="border-color:var(--accent2);background:#14271c"></i>지금 실행</span>
           <span><i class="sw" style="border-color:var(--arg);background:#241a33"></i>인자</span>
         </div>
       </div>
-      <!-- Mode B: T-slot + chain -->
       <div id="panelB" class="hidden">
         <div class="tbox">
           <div class="tt">setuid 인자가 될 4바이트 슬롯 — T @ 0xffffd340</div>
@@ -161,7 +161,6 @@
       </div>
     </div>
 
-    <!-- RIGHT -->
     <div class="card">
       <h2>⚙️ CPU 레지스터 &amp; 설명</h2>
       <span class="phase" id="phase"></span>
@@ -194,33 +193,42 @@ const CELLS=[
 ];
 const DIV_AFTER=7;
 const STEPS_A=[
-  {phase:"공격 준비 완료",regs:[["EIP","foo() ret 직전","다음에 실행할 명령","eip"],["ESP","0xffffd30c","스택 맨 위 — ret이 꺼낼 자리","esp"],["EBX","(미사용)","pop 가젯이 버린 값","ebx full"]],
-   espIdx:7,instr:"ret",
-   note:`<b>strcpy가 끝나 체인이 스택에 깔렸습니다.</b> <code class="k">foo()</code>의 <code class="k">buffer[100]</code>를 116바이트 넘겨 덮으며 <b>리턴주소 슬롯(RA)</b>부터 8칸 체인이 자리잡았어요.<ul><li>ESP는 지금 <b>RA</b>를 가리킵니다.</li><li><code class="k">ret</code>이 실행되면 원래 main 대신 <b>우리가 깐 주소</b>로 점프합니다.</li></ul>`},
-  {phase:"① bar 1회차",regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd310","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
-   espIdx:6,exec:7,instr:"ret → pop [0xffffd30c] = 0x08049299 (bar)",
-   note:`<b>foo의 ret이 RA 값을 EIP에 넣었습니다.</b><ul><li>EIP = bar → <span class="k">invoked 1 times!</span></li><li>ESP는 한 칸 위로 → 0xffffd310</li></ul><b>ROP의 심장:</b> ret은 "돌아갈 곳"을 안 따지고 <b>ESP가 가리키는 값으로 그냥 점프</b>합니다.`},
-  {phase:"② bar 2회차",regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd314","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
-   espIdx:5,exec:6,instr:"bar의 ret → pop [0xffffd310] = bar",
-   note:`<b>bar가 자기 ret을 실행</b>하자 또 다음 칸(또 bar)을 꺼냈습니다.<ul><li><span class="k">invoked 2 times!</span></li><li>ESP → 0xffffd314</li></ul><b>ret 하나로 같은 함수를 연달아 호출</b>할 수 있다는 증명.`},
-  {phase:"③ baz(0xDEADBEEF)",regs:[["EIP","baz() 0x080492de","","eip"],["ESP","0xffffd318","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
-   espIdx:4,exec:5,arg:3,instr:"bar의 ret → pop [0xffffd314] = baz",
-   note:`baz 주소를 꺼내 <b>baz()</b> 진입. 인자 있는 함수라 진입 순간:<ul><li>복귀주소 = <code class="k">[ESP]</code> = 0xffffd318</li><li><b>인자 x = <code class="k">[ESP+4]</code> = 0xDEADBEEF</b> (보라색)</li></ul>화면에 <span class="k">argument: 0xDEADBEEF</span> → <b>원하는 인자 전달 성공</b>.`},
-  {phase:"④ 인자 청소 (가젯 진입)",regs:[["EIP","pop ebx ; ret 0x08049472","","eip"],["ESP","0xffffd31c","top of stack","esp"],["EBX","(곧 바뀜)","","ebx full"]],
+  {phase:"공격 준비 완료",
+   regs:[["EIP","foo() ret 직전","다음 실행 명령","eip"],["ESP","0xffffd30c","ret이 꺼낼 자리","esp"],["EBP","0xffffd308","foo의 프레임 (정상)","ebp"],["EBX","(미사용)","","ebx"]],
+   espIdx:7,ebpIdx:8,instr:"ret",
+   note:`<b>strcpy가 끝나 체인이 스택에 깔렸습니다.</b> <code class="k">buffer[100]</code>를 116바이트 넘겨 덮으며 <b>리턴주소 슬롯(RA)</b>부터 8칸 체인이 자리잡았어요.<ul><li>ESP는 <b>RA(0xffffd30c)</b>를 가리킴.</li><li><b class="ko">EBP</b>는 saved-ebp 슬롯(0xffffd308)을 가리키는데, 그 자리도 오버플로우로 <b>0xaaaaaaaa(쓰레기)로 덮였습니다</b> → 원래 프레임 사슬은 이미 파괴됨.</li></ul>`},
+  {phase:"① bar 1회차",
+   regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd310","top of stack","esp"],["EBP","0xffffd30c","bar 프레임 (prologue가 세움)","ebp"],["EBX","(미사용)","","ebx"]],
+   espIdx:6,ebpIdx:7,exec:7,instr:"ret → pop [0xffffd30c] = bar",
+   note:`<b>foo의 ret이 bar 주소를 EIP에 넣었습니다.</b><ul><li>EIP = bar → <span class="k">invoked 1 times!</span>, ESP → 0xffffd310</li><li><b class="ko">EBP 변화:</b> foo의 <code class="k">pop ebp</code>가 쓰레기 0xaaaaaaaa를 넣었다가, bar의 프롤로그 <code class="k">mov ebp,esp</code>가 <b>EBP = 0xffffd30c</b>로 새로 세웁니다.</li></ul><b>ROP의 심장:</b> ret은 ESP가 가리키는 값으로 그냥 점프.`},
+  {phase:"② bar 2회차",
+   regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd314","top of stack","esp"],["EBP","0xffffd310","bar 프레임","ebp"],["EBX","(미사용)","","ebx"]],
+   espIdx:5,ebpIdx:6,exec:6,instr:"bar의 ret → pop [0xffffd310] = bar",
+   note:`bar가 자기 ret을 실행 → 또 bar.<ul><li><span class="k">invoked 2 times!</span>, ESP → 0xffffd314</li><li><b class="ko">EBP → 0xffffd310</b> (한 칸 올라감). 호출마다 EBP가 <b>+4씩 이동</b>하는 게 강의자료 slide 45의 "ebp tracking"입니다.</li></ul>`},
+  {phase:"③ baz(0xDEADBEEF)",
+   regs:[["EIP","baz() 0x080492de","","eip"],["ESP","0xffffd318","top of stack","esp"],["EBP","0xffffd314","baz 프레임 · 인자=ebp+8","ebp"],["EBX","(미사용)","","ebx"]],
+   espIdx:4,ebpIdx:5,exec:5,arg:3,instr:"bar의 ret → pop [0xffffd314] = baz",
+   note:`baz 진입 → 프롤로그가 <b class="ko">EBP = 0xffffd314</b>를 세웁니다.<ul><li><b>baz는 인자를 <code class="ko">[ebp+8]</code>에서 읽습니다</b>: 0xffffd314 + 8 = <b>0xffffd31c = 0xDEADBEEF</b> (보라색 칸).</li><li>화면에 <span class="k">argument: 0xDEADBEEF</span> → 인자 전달 성공.</li></ul><b>EBP가 체인 영역을 가리키기에</b> 인자 접근이 정확히 맞아떨어집니다 (slide 31 "arguments w.r.t. ebp").`},
+  {phase:"④ 인자 청소 (가젯 진입)",
+   regs:[["EIP","pop ebx ; ret 0x08049472","","eip"],["ESP","0xffffd31c","top of stack","esp"],["EBP","0xaaaaaaaa","가젯은 프레임 無 → 쓰레기 유지","ebp"],["EBX","(곧 바뀜)","","ebx"]],
    espIdx:3,exec:4,instr:"baz의 ret → pop [0xffffd318] = pop;ret",
-   note:`<b>왜 가젯이 필요한가?</b> baz의 ret은 복귀주소 1칸만 꺼내고, <b>인자 0xDEADBEEF는 스택에 그대로 남습니다</b>(32비트 cdecl). 안 치우면 system 위치가 틀어져요.<ul><li><code class="k">pop ebx ; ret</code> 가젯으로 점프.</li><li>ESP는 남은 인자 0xdeadbeef 칸을 가리킴.</li></ul>`},
-  {phase:"④ pop 실행 — 쓰레기 제거",regs:[["EIP","pop ebx ; ret → ret","","eip"],["ESP","0xffffd320","top of stack","esp"],["EBX","0xdeadbeef","가젯이 빨아들여 버림","ebx full"]],
+   note:`baz의 에필로그 <code class="k">pop ebp</code>가 <b class="ko">EBP를 다시 0xaaaaaaaa</b>로 되돌렸습니다. <b>가젯(pop ebx;ret)은 프레임을 안 만들어</b> EBP를 안 건드립니다.<ul><li>baz의 ret은 복귀주소 1칸만 꺼내고 <b>인자 0xDEADBEEF는 스택에 남음</b>(cdecl).</li><li>그걸 치우러 <code class="k">pop ebx ; ret</code> 가젯으로 점프.</li></ul>`},
+  {phase:"④ pop 실행 — 쓰레기 제거",
+   regs:[["EIP","pop ebx ; ret → ret","","eip"],["ESP","0xffffd320","top of stack","esp"],["EBP","0xaaaaaaaa","변화 없음","ebp"],["EBX","0xdeadbeef","가젯이 빨아들여 버림","ebx"]],
    espIdx:2,instr:"pop ebx → ebx = 0xdeadbeef, ESP += 4",
-   note:`<code class="k">pop ebx</code>가 <b>남은 인자를 EBX로 빨아들여 버립니다</b>(값은 안 씀, 치우는 용도).<ul><li>EBX = 0xdeadbeef (노랑)</li><li>ESP가 한 칸 더 올라 <b>0xffffd320 (system)</b> → 정리 완료!</li></ul>`},
-  {phase:"⑤ system 진입",regs:[["EIP","system() 0xf7e0b360","","eip"],["ESP","0xffffd324","top of stack","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   note:`<code class="k">pop ebx</code>가 남은 인자를 EBX로 빨아들여 버립니다(치우는 용도).<ul><li>EBX = 0xdeadbeef, ESP → 0xffffd320 (system) → 정리 완료!</li><li><b class="ko">EBP</b>는 그대로 0xaaaaaaaa — <b>ROP는 EBP가 망가져도 EIP·ESP만 있으면 동작</b>합니다.</li></ul>`},
+  {phase:"⑤ system 진입",
+   regs:[["EIP","system() 0xf7e0b360","","eip"],["ESP","0xffffd324","top of stack","esp"],["EBP","0xaaaaaaaa","system 진입 직전","ebp"],["EBX","0xdeadbeef","","ebx"]],
    espIdx:1,exec:2,arg:0,instr:"ret → pop [0xffffd320] = system",
-   note:`가젯의 ret이 <b>system 주소</b>를 꺼냈습니다.<ul><li>복귀주소 = <code class="k">[ESP]</code> = exit</li><li>인자 = <code class="k">[ESP+4]</code> = <b>"/bin/sh" 주소</b> (보라)</li></ul>libc 함수지만 주소만 알면 재사용 — <b>NX(실행불가 스택)가 켜져 있어도 무력</b>. 코드 재사용의 핵심.`},
-  {phase:"⑥ 셸 실행 🎉",regs:[["EIP","system 내부 → /bin/sh","","eip"],["ESP","0xffffd324","","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   note:`가젯의 ret이 system 주소를 꺼냈습니다.<ul><li>복귀주소 = <code class="k">[ESP]</code> = exit, 인자 = <code class="k">[ESP+4]</code> = "/bin/sh" (보라).</li><li>libc 함수지만 주소만 알면 재사용 — <b>NX가 켜져 있어도 무력</b>.</li></ul>`},
+  {phase:"⑥ 셸 실행 🎉",
+   regs:[["EIP","system 내부 → /bin/sh","","eip"],["ESP","0xffffd324","","esp"],["EBP","(system 내부 프레임)","libc가 자체 프레임 사용","ebp"],["EBX","0xdeadbeef","","ebx"]],
    espIdx:1,arg:0,instr:'system("/bin/sh") 실행 중',
-   note:`<b>system이 "/bin/sh"를 실행 → 셸 획득!</b> setuid 바이너리면 <span class="k">euid=0(root)</span> 셸.<ul><li>스택에서 실행된 코드는 하나도 없음 — <b>전부 기존 코드 재사용</b>.</li><li>셸을 닫으면 복귀주소 <b>exit</b>로 리턴.</li></ul>`},
-  {phase:"⑦ 깔끔한 종료",regs:[["EIP","exit() 0xf7dfdec0","","eip"],["ESP","0xffffd328","","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   note:`<b>system이 "/bin/sh" 실행 → 셸 획득!</b> setuid면 <span class="k">euid=0(root)</span>.<ul><li><b class="ko">EBP:</b> system이 자기 프롤로그로 EBP를 자체 프레임으로 세팅 — 우리의 쓰레기 EBP는 이제 무관.</li><li>스택에서 실행된 코드는 하나도 없음 — 전부 기존 코드 재사용.</li></ul>`},
+  {phase:"⑦ 깔끔한 종료",
+   regs:[["EIP","exit() 0xf7dfdec0","","eip"],["ESP","0xffffd328","","esp"],["EBP","(exit 내부)","종료 루틴","ebp"],["EBX","0xdeadbeef","","ebx"]],
    espIdx:0,exec:1,instr:"system의 ret → pop [0xffffd324] = exit",
-   note:`셸 종료 후 미리 깔아둔 <b>exit</b>로 점프 → <b>크래시 없이 정상 종료</b>.<br><br><b>요약:</b> <code class="k">foo─ret→ bar→ bar→ baz→ pop;ret→ system("/bin/sh")→ exit</code><br>각 <code class="k">ret</code>이 ESP를 한 칸씩 올리며 EIP를 다음 조각으로 넘긴 것 — 그것이 ROP입니다.`},
+   note:`셸 종료 후 미리 깔아둔 <b>exit</b>로 점프 → 크래시 없이 정상 종료.<br><br><b class="ko">EBP 요약:</b> 오버플로우로 saved-ebp가 쓰레기(0xaaaaaaaa)가 됐지만, 각 함수의 프롤로그가 EBP를 체인 영역(<b>0xffffd30c→10→14</b>)으로 세워줘서 <b>baz의 인자 접근(ebp+8)</b>이 정확히 동작했습니다. 가젯·libc 단계에선 EBP가 무의미해도 ROP는 EIP·ESP만으로 흘러갑니다.<br><br><b>흐름:</b> <code class="k">foo→ bar→ bar→ baz→ pop;ret→ system→ exit</code>`},
 ];
 
 /* ============ MODE B : setuid(0) + sprintf×4 ============ */
@@ -237,7 +245,7 @@ const BLOCKS=[
 const STEPS_B=[
   {phase:"문제 제기 — 0을 직접 못 넣는다",active:0,bytes:["aa","aa","aa","aa"],
    eip:"foo() → 체인 시작",instr:"setuid(0) 인자 = 0x00000000  ← strcpy가 막음!",
-   note:`<b>왜 setuid(0)가 필요한가?</b> <code class="k">stack_rop</code>은 setuid-root라 <b>euid=0, ruid=1000</b>. dash/bash는 <code class="k">euid≠ruid</code>면 보안상 <b>권한을 떨궈서</b>, system만 하면 root 셸이 안 떠요. 먼저 <b>setuid(0)</b>으로 ruid까지 0으로 만들어야 합니다.<br><br><b>그런데 문제:</b> setuid의 인자는 <code class="k">0x00000000</code>인데, <b>null 바이트(0x00)는 strcpy를 중단</b>시켜 badfile에 직접 못 넣습니다. T 슬롯은 지금 쓰레기값(0xaaaaaaaa)이에요.<br><br><b>해법:</b> <code class="k">sprintf</code>로 런타임에 0을 한 바이트씩 써 넣는다. (각 함수는 libc 함수라 <b>leave;ret 글루</b>로 연결 — slide 53의 "empty")`},
+   note:`<b>왜 setuid(0)가 필요한가?</b> <code class="k">stack_rop</code>은 setuid-root라 <b>euid=0, ruid=1000</b>. dash/bash는 <code class="k">euid≠ruid</code>면 보안상 <b>권한을 떨궈서</b>, system만 하면 root 셸이 안 떠요. 먼저 <b>setuid(0)</b>으로 ruid까지 0으로 만들어야 합니다.<br><br><b>그런데 문제:</b> setuid의 인자는 <code class="k">0x00000000</code>인데, <b>null 바이트(0x00)는 strcpy를 중단</b>시켜 badfile에 직접 못 넣습니다. T 슬롯은 지금 쓰레기값(0xaaaaaaaa)이에요.<br><br><b>해법:</b> <code class="k">sprintf</code>로 런타임에 0을 한 바이트씩 써 넣는다. (각 함수는 libc 함수라 <b>leave;ret 글루</b>로 연결 — slide 53의 "empty", EBP를 가짜 프레임끼리 사슬로 넘김)`},
   {phase:"① sprintf(T, S)",active:1,bytes:["00","aa","aa","aa"],writeByte:0,
    eip:"sprintf()",instr:"sprintf(T, S) → T[0] = 0x00",
    note:`<code class="k">sprintf(dst, src)</code>는 src 문자열을 <b>종료 null까지 포함해</b> 복사합니다. <b>S는 빈 문자열("")</b> = null 1바이트. 그래서 <code class="k">sprintf(T, S)</code>는 <b>T[0]에 0x00 한 바이트</b>를 써 넣어요.<ul><li>T[0]: 0xaa → <b>0x00</b></li><li>T 값: 0xaaaaaaaa → <b>0xaaaaaa00</b></li></ul>`},
@@ -315,16 +323,18 @@ function buildProgress(){
 function renderA(s){
   CELLS.forEach((c,i)=>{
     const c0=el('cell'+i);c0.className='cell'+(CELLS[i].frame?' frame':'');
-    const t=c0.querySelector('.esp-tag');if(t)t.remove();
+    const te=c0.querySelector('.esp-tag');if(te)te.remove();
+    const tp=c0.querySelector('.ebp-tag');if(tp)tp.remove();
     if(i===s.exec)c0.classList.add('exec');
     if(i===s.arg)c0.classList.add('arg');
+    if(i===s.ebpIdx){c0.classList.add('ebpc');
+      const tag=document.createElement('div');tag.className='ebp-tag';tag.textContent='EBP →';c0.appendChild(tag);}
     if(i===s.espIdx){c0.classList.add('esp');
       const tag=document.createElement('div');tag.className='esp-tag';tag.textContent='← ESP';c0.appendChild(tag);}
   });
   buildRegs(s.regs);
 }
 function renderB(s){
-  // T bytes
   for(let i=0;i<4;i++){
     const b=el('tb'+i);b.className='tbyte'+(s.bytes[i]==='00'?' zero':'')+(s.writeByte===i?' writing':'');
     b.querySelector('.bv').textContent='0x'+s.bytes[i];
@@ -333,11 +343,9 @@ function renderB(s){
   const done=(val==='0x00000000');
   el('tval').className='tval'+(done?' done':'');
   el('tval').innerHTML=`<span class="lab">T 값 = </span>${val}`;
-  // chain blocks
   BLOCKS.forEach((b,i)=>{
     const d=el('blk'+i);d.className='block'+(i===s.active?' active':'')+(i<s.active?' past':'');
   });
-  // regs
   buildRegs([["EIP",s.eip,"현재 실행 중인 함수","eip"],["T 슬롯 @0xffffd340",val,done?"0 완성 — setuid 인자 준비됨":"아직 0 아님","ebx"]]);
 }
 
