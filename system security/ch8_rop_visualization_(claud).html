@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROP 공격 원리 단계별 시각화</title>
+<meta name="claude:search" content="ROP(Return-Oriented Programming) 버퍼 오버플로우 공격의 원리를 단계별로 보여주는 인터랙티브 학습 페이지. 탭 1은 bar→bar→baz→pop;ret→system 기본 체인에서 ret 명령이 EIP·ESP·EBX 레지스터와 스택을 바꾸는 과정을, 탭 2는 setuid(0) 인자 0을 sprintf 4번으로 런타임에 만들어 root 권한을 복구하는 과정을 애니메이션한다. 이전/다음 버튼과 방향키로 조작하며 한국어 설명을 제공한다. SEED Lab 코드 재사용 공격 시각화.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#2d3650;
+    --text:#e6edf3; --muted:#8b98a9; --accent:#4cc2ff; --accent2:#7ee787;
+    --warn:#ffa657; --danger:#ff7b72; --arg:#d2a8ff; --gold:#e3b341; --zero:#7ee787;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;
+    line-height:1.55;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 80px;}
+  header{text-align:center;margin-bottom:12px;}
+  h1{font-size:23px;margin:0 0 4px;letter-spacing:-.3px;}
+  .sub{color:var(--muted);font-size:13.5px;text-align:center;}
+  code{font-family:var(--mono);}
+
+  /* tabs */
+  .tabs{display:flex;gap:8px;justify-content:center;margin:16px 0 18px;}
+  .tab{background:var(--panel);border:1px solid var(--border);color:var(--muted);
+    padding:10px 18px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;transition:.18s;}
+  .tab.active{background:var(--accent);color:#06121e;border-color:var(--accent);}
+
+  .progress{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:18px;}
+  .dot{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);
+    background:var(--panel);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:.2s;}
+  .dot.active{background:var(--accent);color:#06121e;border-color:var(--accent);transform:scale(1.12);}
+  .dot.done{color:var(--accent2);border-color:#2a4a37;}
+
+  .grid{display:grid;grid-template-columns:400px 1fr;gap:18px;}
+  @media(max-width:860px){.grid{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+    margin:0 0 12px;font-weight:700;}
+
+  /* stack (mode A) */
+  .hiaddr,.loaddr{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;margin:2px 0;}
+  .cell{display:grid;grid-template-columns:92px 108px 1fr;align-items:center;gap:8px;
+    border:1px solid var(--border);border-radius:7px;padding:7px 9px;margin:4px 0;
+    font-family:var(--mono);font-size:12.5px;background:var(--panel2);transition:.25s;position:relative;}
+  .cell .addr{color:var(--muted);font-size:11px;}
+  .cell .val{color:var(--text);font-weight:600;}
+  .cell .lbl{font-family:-apple-system,sans-serif;font-size:11.5px;color:var(--muted);text-align:right;}
+  .cell.esp{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 14px rgba(76,194,255,.25);background:#13283a;}
+  .cell.exec{border-color:var(--accent2);background:#14271c;}
+  .cell.exec .val{color:var(--accent2);}
+  .cell.arg{border-color:var(--arg);background:#241a33;}
+  .cell.arg .val{color:var(--arg);}
+  .cell.frame{opacity:.5;border-style:dashed;}
+  .esp-tag{position:absolute;right:-8px;top:50%;transform:translate(100%,-50%);
+    background:var(--accent);color:#06121e;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;
+    font-family:var(--mono);white-space:nowrap;}
+  .divider{border-top:1px dashed var(--border);margin:10px 2px 6px;color:var(--muted);font-size:10.5px;text-align:center;}
+  .divider span{background:var(--panel);padding:0 8px;position:relative;top:-8px;}
+
+  /* T-slot (mode B) */
+  .tbox{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:16px;}
+  .tbox .tt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700;}
+  .tbytes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;}
+  .tbyte{text-align:center;border:1px solid var(--border);border-radius:7px;padding:9px 4px;background:#0d1117;transition:.3s;}
+  .tbyte .ba{font-family:var(--mono);font-size:10px;color:var(--muted);}
+  .tbyte .bv{font-family:var(--mono);font-size:19px;font-weight:800;margin-top:3px;color:var(--gold);}
+  .tbyte.zero .bv{color:var(--zero);}
+  .tbyte.writing{border-color:var(--accent2);box-shadow:0 0 0 1px var(--accent2),0 0 16px rgba(126,231,135,.35);transform:scale(1.06);}
+  .tval{text-align:center;font-family:var(--mono);font-size:16px;font-weight:800;}
+  .tval .lab{font-size:11px;color:var(--muted);font-weight:400;font-family:-apple-system,sans-serif;}
+  .tval.done{color:var(--zero);}
+  .endian{font-size:10.5px;color:var(--muted);text-align:center;margin-top:4px;}
+
+  .chain{display:flex;flex-direction:column;gap:5px;}
+  .block{border:1px solid var(--border);border-radius:7px;padding:8px 11px;background:var(--panel2);
+    font-family:var(--mono);font-size:12.5px;transition:.22s;display:flex;justify-content:space-between;align-items:center;gap:8px;opacity:.55;}
+  .block .bn{font-family:-apple-system,sans-serif;font-size:10.5px;color:var(--muted);}
+  .block.active{opacity:1;border-color:var(--accent);background:#13283a;box-shadow:0 0 0 1px var(--accent);}
+  .block.past{opacity:.85;border-color:#2a4a37;}
+  .block.past .bn{color:var(--accent2);}
+
+  /* registers */
+  .regs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px;}
+  .reg{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+  .reg.full{grid-column:1/3;}
+  .reg .name{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.5px;}
+  .reg .rval{font-family:var(--mono);font-size:15px;font-weight:700;margin-top:3px;word-break:break-all;}
+  .reg.eip .rval{color:var(--accent2);}
+  .reg.esp .rval{color:var(--accent);}
+  .reg.ebx .rval{color:var(--gold);}
+  .reg .desc{font-size:11px;color:var(--muted);margin-top:2px;}
+  .reg.changed{animation:flash .6s ease;}
+  @keyframes flash{0%{background:#2a3550;}100%{background:var(--panel2);}}
+
+  .instr{font-family:var(--mono);font-size:13.5px;background:#0b1a26;border:1px solid var(--accent);
+    color:var(--accent);border-radius:8px;padding:10px 12px;margin:12px 0;text-align:center;font-weight:700;}
+  .phase{display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;
+    background:#1c2330;border:1px solid var(--border);color:var(--warn);margin-bottom:10px;}
+  .note{background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);
+    border-radius:8px;padding:14px 16px;margin-top:14px;font-size:14px;}
+  .note b{color:var(--accent);}
+  .note .k{font-family:var(--mono);background:#0b1a26;padding:1px 5px;border-radius:4px;font-size:12.5px;color:var(--accent2);}
+  .note ul{margin:8px 0 0;padding-left:18px;}
+  .note li{margin:3px 0;}
+
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;}
+  .btn{background:var(--accent);color:#06121e;border:none;border-radius:9px;padding:12px 22px;
+    font-size:15px;font-weight:700;cursor:pointer;transition:.15s;font-family:inherit;}
+  .btn:hover{filter:brightness(1.1);}
+  .btn:disabled{background:var(--panel2);color:var(--muted);cursor:not-allowed;border:1px solid var(--border);}
+  .btn.sec{background:var(--panel2);color:var(--text);border:1px solid var(--border);}
+  .stepcount{font-size:13px;color:var(--muted);font-family:var(--mono);}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:16px;font-size:11.5px;color:var(--muted);}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔗 ROP 공격 원리 — 단계별 시각화</h1>
+    <div class="sub">버퍼 오버플로우로 스택을 장악한 뒤, 각 코드 조각의 <code style="color:var(--accent2)">ret</code>을 접착제 삼아 함수를 엮는다</div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-mode="A" id="tabA">① 기본 ROP 체인</div>
+    <div class="tab" data-mode="B" id="tabB">② setuid(0) + sprintf×4</div>
+  </div>
+
+  <div class="progress" id="progress"></div>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div class="card">
+      <h2 id="leftTitle">🧠 가상 메모리 — 스택</h2>
+      <!-- Mode A: stack -->
+      <div id="panelA">
+        <div class="hiaddr">▲ 높은 주소 (0xffffffff 방향)</div>
+        <div id="stack"></div>
+        <div class="loaddr">▼ 낮은 주소 — 스택은 이 방향으로 자람</div>
+        <div class="legend">
+          <span><i class="sw" style="border-color:var(--accent);background:#13283a"></i>ESP 위치</span>
+          <span><i class="sw" style="border-color:var(--accent2);background:#14271c"></i>지금 실행</span>
+          <span><i class="sw" style="border-color:var(--arg);background:#241a33"></i>인자</span>
+        </div>
+      </div>
+      <!-- Mode B: T-slot + chain -->
+      <div id="panelB" class="hidden">
+        <div class="tbox">
+          <div class="tt">setuid 인자가 될 4바이트 슬롯 — T @ 0xffffd340</div>
+          <div class="tbytes" id="tbytes"></div>
+          <div class="tval" id="tval"></div>
+          <div class="endian">※ little-endian: 값 = [T+3][T+2][T+1][T+0]</div>
+        </div>
+        <div class="chain" id="chain"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card">
+      <h2>⚙️ CPU 레지스터 &amp; 설명</h2>
+      <span class="phase" id="phase"></span>
+      <div class="regs" id="regs"></div>
+      <div class="instr" id="instr">—</div>
+      <div class="note" id="note"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn sec" id="prev">◀ 이전</button>
+    <div class="stepcount" id="stepcount"></div>
+    <button class="btn" id="next">다음 ▶</button>
+  </div>
+</div>
+
+<script>
+/* ============ MODE A : 기본 ROP 체인 ============ */
+const CELLS=[
+  {addr:"0xffffd328",val:"0xffffdd31",lbl:'"/bin/sh" 포인터'},
+  {addr:"0xffffd324",val:"0xf7dfdec0",lbl:"exit"},
+  {addr:"0xffffd320",val:"0xf7e0b360",lbl:"system"},
+  {addr:"0xffffd31c",val:"0xdeadbeef",lbl:"baz 인자 x"},
+  {addr:"0xffffd318",val:"0x08049472",lbl:"pop ebx ; ret"},
+  {addr:"0xffffd314",val:"0x080492de",lbl:"baz"},
+  {addr:"0xffffd310",val:"0x08049299",lbl:"bar (2회차)"},
+  {addr:"0xffffd30c",val:"0x08049299",lbl:"bar (1회차) ← RA"},
+  {addr:"0xffffd308",val:"0xaaaaaaaa",lbl:"saved ebp (덮어씀)",frame:true},
+  {addr:"0xffffd298",val:"0xaa … 0xaa",lbl:"buffer[100] (오버플로우)",frame:true},
+];
+const DIV_AFTER=7;
+const STEPS_A=[
+  {phase:"공격 준비 완료",regs:[["EIP","foo() ret 직전","다음에 실행할 명령","eip"],["ESP","0xffffd30c","스택 맨 위 — ret이 꺼낼 자리","esp"],["EBX","(미사용)","pop 가젯이 버린 값","ebx full"]],
+   espIdx:7,instr:"ret",
+   note:`<b>strcpy가 끝나 체인이 스택에 깔렸습니다.</b> <code class="k">foo()</code>의 <code class="k">buffer[100]</code>를 116바이트 넘겨 덮으며 <b>리턴주소 슬롯(RA)</b>부터 8칸 체인이 자리잡았어요.<ul><li>ESP는 지금 <b>RA</b>를 가리킵니다.</li><li><code class="k">ret</code>이 실행되면 원래 main 대신 <b>우리가 깐 주소</b>로 점프합니다.</li></ul>`},
+  {phase:"① bar 1회차",regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd310","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
+   espIdx:6,exec:7,instr:"ret → pop [0xffffd30c] = 0x08049299 (bar)",
+   note:`<b>foo의 ret이 RA 값을 EIP에 넣었습니다.</b><ul><li>EIP = bar → <span class="k">invoked 1 times!</span></li><li>ESP는 한 칸 위로 → 0xffffd310</li></ul><b>ROP의 심장:</b> ret은 "돌아갈 곳"을 안 따지고 <b>ESP가 가리키는 값으로 그냥 점프</b>합니다.`},
+  {phase:"② bar 2회차",regs:[["EIP","bar() 0x08049299","","eip"],["ESP","0xffffd314","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
+   espIdx:5,exec:6,instr:"bar의 ret → pop [0xffffd310] = bar",
+   note:`<b>bar가 자기 ret을 실행</b>하자 또 다음 칸(또 bar)을 꺼냈습니다.<ul><li><span class="k">invoked 2 times!</span></li><li>ESP → 0xffffd314</li></ul><b>ret 하나로 같은 함수를 연달아 호출</b>할 수 있다는 증명.`},
+  {phase:"③ baz(0xDEADBEEF)",regs:[["EIP","baz() 0x080492de","","eip"],["ESP","0xffffd318","top of stack","esp"],["EBX","(미사용)","","ebx full"]],
+   espIdx:4,exec:5,arg:3,instr:"bar의 ret → pop [0xffffd314] = baz",
+   note:`baz 주소를 꺼내 <b>baz()</b> 진입. 인자 있는 함수라 진입 순간:<ul><li>복귀주소 = <code class="k">[ESP]</code> = 0xffffd318</li><li><b>인자 x = <code class="k">[ESP+4]</code> = 0xDEADBEEF</b> (보라색)</li></ul>화면에 <span class="k">argument: 0xDEADBEEF</span> → <b>원하는 인자 전달 성공</b>.`},
+  {phase:"④ 인자 청소 (가젯 진입)",regs:[["EIP","pop ebx ; ret 0x08049472","","eip"],["ESP","0xffffd31c","top of stack","esp"],["EBX","(곧 바뀜)","","ebx full"]],
+   espIdx:3,exec:4,instr:"baz의 ret → pop [0xffffd318] = pop;ret",
+   note:`<b>왜 가젯이 필요한가?</b> baz의 ret은 복귀주소 1칸만 꺼내고, <b>인자 0xDEADBEEF는 스택에 그대로 남습니다</b>(32비트 cdecl). 안 치우면 system 위치가 틀어져요.<ul><li><code class="k">pop ebx ; ret</code> 가젯으로 점프.</li><li>ESP는 남은 인자 0xdeadbeef 칸을 가리킴.</li></ul>`},
+  {phase:"④ pop 실행 — 쓰레기 제거",regs:[["EIP","pop ebx ; ret → ret","","eip"],["ESP","0xffffd320","top of stack","esp"],["EBX","0xdeadbeef","가젯이 빨아들여 버림","ebx full"]],
+   espIdx:2,instr:"pop ebx → ebx = 0xdeadbeef, ESP += 4",
+   note:`<code class="k">pop ebx</code>가 <b>남은 인자를 EBX로 빨아들여 버립니다</b>(값은 안 씀, 치우는 용도).<ul><li>EBX = 0xdeadbeef (노랑)</li><li>ESP가 한 칸 더 올라 <b>0xffffd320 (system)</b> → 정리 완료!</li></ul>`},
+  {phase:"⑤ system 진입",regs:[["EIP","system() 0xf7e0b360","","eip"],["ESP","0xffffd324","top of stack","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   espIdx:1,exec:2,arg:0,instr:"ret → pop [0xffffd320] = system",
+   note:`가젯의 ret이 <b>system 주소</b>를 꺼냈습니다.<ul><li>복귀주소 = <code class="k">[ESP]</code> = exit</li><li>인자 = <code class="k">[ESP+4]</code> = <b>"/bin/sh" 주소</b> (보라)</li></ul>libc 함수지만 주소만 알면 재사용 — <b>NX(실행불가 스택)가 켜져 있어도 무력</b>. 코드 재사용의 핵심.`},
+  {phase:"⑥ 셸 실행 🎉",regs:[["EIP","system 내부 → /bin/sh","","eip"],["ESP","0xffffd324","","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   espIdx:1,arg:0,instr:'system("/bin/sh") 실행 중',
+   note:`<b>system이 "/bin/sh"를 실행 → 셸 획득!</b> setuid 바이너리면 <span class="k">euid=0(root)</span> 셸.<ul><li>스택에서 실행된 코드는 하나도 없음 — <b>전부 기존 코드 재사용</b>.</li><li>셸을 닫으면 복귀주소 <b>exit</b>로 리턴.</li></ul>`},
+  {phase:"⑦ 깔끔한 종료",regs:[["EIP","exit() 0xf7dfdec0","","eip"],["ESP","0xffffd328","","esp"],["EBX","0xdeadbeef","","ebx full"]],
+   espIdx:0,exec:1,instr:"system의 ret → pop [0xffffd324] = exit",
+   note:`셸 종료 후 미리 깔아둔 <b>exit</b>로 점프 → <b>크래시 없이 정상 종료</b>.<br><br><b>요약:</b> <code class="k">foo─ret→ bar→ bar→ baz→ pop;ret→ system("/bin/sh")→ exit</code><br>각 <code class="k">ret</code>이 ESP를 한 칸씩 올리며 EIP를 다음 조각으로 넘긴 것 — 그것이 ROP입니다.`},
+];
+
+/* ============ MODE B : setuid(0) + sprintf×4 ============ */
+const BLOCKS=[
+  {t:"foo()",n:"취약 함수 (strcpy 오버플로우)"},
+  {t:"sprintf(T,   S)",n:"T[0] ← 0"},
+  {t:"sprintf(T+1, S)",n:"T[1] ← 0"},
+  {t:"sprintf(T+2, S)",n:"T[2] ← 0"},
+  {t:"sprintf(T+3, S)",n:"T[3] ← 0"},
+  {t:"setuid(0)",n:"인자 = [T] = 0"},
+  {t:'system("/bin/sh")',n:"root 셸"},
+  {t:"exit()",n:"정상 종료"},
+];
+const STEPS_B=[
+  {phase:"문제 제기 — 0을 직접 못 넣는다",active:0,bytes:["aa","aa","aa","aa"],
+   eip:"foo() → 체인 시작",instr:"setuid(0) 인자 = 0x00000000  ← strcpy가 막음!",
+   note:`<b>왜 setuid(0)가 필요한가?</b> <code class="k">stack_rop</code>은 setuid-root라 <b>euid=0, ruid=1000</b>. dash/bash는 <code class="k">euid≠ruid</code>면 보안상 <b>권한을 떨궈서</b>, system만 하면 root 셸이 안 떠요. 먼저 <b>setuid(0)</b>으로 ruid까지 0으로 만들어야 합니다.<br><br><b>그런데 문제:</b> setuid의 인자는 <code class="k">0x00000000</code>인데, <b>null 바이트(0x00)는 strcpy를 중단</b>시켜 badfile에 직접 못 넣습니다. T 슬롯은 지금 쓰레기값(0xaaaaaaaa)이에요.<br><br><b>해법:</b> <code class="k">sprintf</code>로 런타임에 0을 한 바이트씩 써 넣는다. (각 함수는 libc 함수라 <b>leave;ret 글루</b>로 연결 — slide 53의 "empty")`},
+  {phase:"① sprintf(T, S)",active:1,bytes:["00","aa","aa","aa"],writeByte:0,
+   eip:"sprintf()",instr:"sprintf(T, S) → T[0] = 0x00",
+   note:`<code class="k">sprintf(dst, src)</code>는 src 문자열을 <b>종료 null까지 포함해</b> 복사합니다. <b>S는 빈 문자열("")</b> = null 1바이트. 그래서 <code class="k">sprintf(T, S)</code>는 <b>T[0]에 0x00 한 바이트</b>를 써 넣어요.<ul><li>T[0]: 0xaa → <b>0x00</b></li><li>T 값: 0xaaaaaaaa → <b>0xaaaaaa00</b></li></ul>`},
+  {phase:"② sprintf(T+1, S)",active:2,bytes:["00","00","aa","aa"],writeByte:1,
+   eip:"sprintf()",instr:"sprintf(T+1, S) → T[1] = 0x00",
+   note:`같은 원리로 <b>두 번째 바이트</b>를 0으로.<ul><li>T[1]: 0xaa → <b>0x00</b></li><li>T 값: 0xaaaaaa00 → <b>0xaaaa0000</b></li></ul>주소를 T+1로 한 칸 옮겨 그 자리에 null을 쓰는 겁니다.`},
+  {phase:"③ sprintf(T+2, S)",active:3,bytes:["00","00","00","aa"],writeByte:2,
+   eip:"sprintf()",instr:"sprintf(T+2, S) → T[2] = 0x00",
+   note:`<b>세 번째 바이트</b>를 0으로.<ul><li>T[2]: 0xaa → <b>0x00</b></li><li>T 값: 0xaaaa0000 → <b>0xaa000000</b></li></ul>이제 최상위 바이트 하나만 남았습니다.`},
+  {phase:"④ sprintf(T+3, S) — 0 완성!",active:4,bytes:["00","00","00","00"],writeByte:3,
+   eip:"sprintf()",instr:"sprintf(T+3, S) → T[3] = 0x00",
+   note:`<b>마지막 네 번째 바이트</b>까지 0으로.<ul><li>T[3]: 0xaa → <b>0x00</b></li><li>T 값: 0xaa000000 → <b style="color:var(--zero)">0x00000000</b> ✅</li></ul><b>직접 못 넣던 0을, sprintf 4번으로 런타임에 만들어냈습니다.</b> 이제 T 슬롯은 완전한 0.`},
+  {phase:"⑤ setuid(0)",active:5,bytes:["00","00","00","00"],
+   eip:"setuid()",instr:"setuid(0)  →  인자 = [T] = 0x00000000",
+   note:`방금 0으로 만든 T 슬롯을 <b>setuid의 인자</b>로 사용 → <code class="k">setuid(0)</code> 호출.<ul><li><b>ruid·euid 모두 0</b>이 됩니다 → 완전한 root.</li><li>이제 셸을 실행해도 <b>권한이 떨어지지 않습니다</b>(권한 강등 방어 무력화).</li></ul>`},
+  {phase:"⑥ system(\"/bin/sh\") 🎉",active:6,bytes:["00","00","00","00"],
+   eip:"system()",instr:'system("/bin/sh")  실행 중',
+   note:`setuid(0)로 ruid=0이 된 상태에서 <code class="k">system("/bin/sh")</code> → <b>진짜 root 셸!</b> <span class="k"># </span> 프롬프트가 뜨고 <span class="k">id</span>는 <span class="k">uid=0(root)</span>를 보여줍니다.<br><br>앞의 기본 체인과 달리, <b>setuid(0)를 먼저 거쳤기에</b> 셸이 권한을 유지합니다.`},
+  {phase:"⑦ exit()",active:7,bytes:["00","00","00","00"],
+   eip:"exit()",instr:"exit()",
+   note:`셸 종료 후 <b>exit</b>로 점프 → 정상 종료.<br><br><b>전체 체인 요약 (slide 55):</b><br><code class="k">foo → sprintf(T,S) → sprintf(T+1,S) → sprintf(T+2,S) → sprintf(T+3,S) → setuid(0) → system("/bin/sh") → exit</code><br><br>핵심: <b>null이 못 들어가는 자리를, 함수 호출(sprintf)로 런타임에 0을 "써서" 우회</b>한다. 코드 재사용(ROP)이 단순 셸 실행을 넘어 <b>임의 데이터 조작</b>까지 가능함을 보여줍니다.`},
+];
+
+/* ============ 렌더링 ============ */
+let mode='A';
+const idx={A:0,B:0};
+const el=id=>document.getElementById(id);
+
+function buildStack(){
+  const s=el('stack');s.innerHTML='';
+  CELLS.forEach((c,i)=>{
+    const d=document.createElement('div');
+    d.className='cell'+(c.frame?' frame':'');d.id='cell'+i;
+    d.innerHTML=`<span class="addr">${c.addr}</span><span class="val">${c.val}</span><span class="lbl">${c.lbl}</span>`;
+    s.appendChild(d);
+    if(i===DIV_AFTER){const dv=document.createElement('div');dv.className='divider';
+      dv.innerHTML='<span>— foo()의 원래 스택 프레임 —</span>';s.appendChild(dv);}
+  });
+}
+function buildPanelB(){
+  const tb=el('tbytes');tb.innerHTML='';
+  const addrs=["T+0 (0xffffd340)","T+1 (0xffffd341)","T+2 (0xffffd342)","T+3 (0xffffd343)"];
+  for(let i=0;i<4;i++){
+    const d=document.createElement('div');d.className='tbyte';d.id='tb'+i;
+    d.innerHTML=`<div class="ba">${addrs[i]}</div><div class="bv">0x--</div>`;
+    tb.appendChild(d);
+  }
+  const ch=el('chain');ch.innerHTML='';
+  BLOCKS.forEach((b,i)=>{
+    const d=document.createElement('div');d.className='block';d.id='blk'+i;
+    d.innerHTML=`<span>${b.t}</span><span class="bn">${b.n}</span>`;
+    ch.appendChild(d);
+  });
+}
+function buildRegs(arr){
+  const r=el('regs');r.innerHTML='';
+  arr.forEach(([name,val,desc,cls])=>{
+    const d=document.createElement('div');d.className='reg '+(cls||'');
+    d.innerHTML=`<div class="name">${name}</div><div class="rval">${val}</div><div class="desc">${desc||''}</div>`;
+    r.appendChild(d);
+  });
+}
+
+function steps(){return mode==='A'?STEPS_A:STEPS_B;}
+
+function buildProgress(){
+  const p=el('progress');p.innerHTML='';
+  steps().forEach((s,i)=>{
+    const d=document.createElement('div');d.className='dot';d.textContent=i;
+    d.onclick=()=>{idx[mode]=i;render();};
+    p.appendChild(d);
+  });
+}
+
+function renderA(s){
+  CELLS.forEach((c,i)=>{
+    const c0=el('cell'+i);c0.className='cell'+(CELLS[i].frame?' frame':'');
+    const t=c0.querySelector('.esp-tag');if(t)t.remove();
+    if(i===s.exec)c0.classList.add('exec');
+    if(i===s.arg)c0.classList.add('arg');
+    if(i===s.espIdx){c0.classList.add('esp');
+      const tag=document.createElement('div');tag.className='esp-tag';tag.textContent='← ESP';c0.appendChild(tag);}
+  });
+  buildRegs(s.regs);
+}
+function renderB(s){
+  // T bytes
+  for(let i=0;i<4;i++){
+    const b=el('tb'+i);b.className='tbyte'+(s.bytes[i]==='00'?' zero':'')+(s.writeByte===i?' writing':'');
+    b.querySelector('.bv').textContent='0x'+s.bytes[i];
+  }
+  const val='0x'+s.bytes[3]+s.bytes[2]+s.bytes[1]+s.bytes[0];
+  const done=(val==='0x00000000');
+  el('tval').className='tval'+(done?' done':'');
+  el('tval').innerHTML=`<span class="lab">T 값 = </span>${val}`;
+  // chain blocks
+  BLOCKS.forEach((b,i)=>{
+    const d=el('blk'+i);d.className='block'+(i===s.active?' active':'')+(i<s.active?' past':'');
+  });
+  // regs
+  buildRegs([["EIP",s.eip,"현재 실행 중인 함수","eip"],["T 슬롯 @0xffffd340",val,done?"0 완성 — setuid 인자 준비됨":"아직 0 아님","ebx"]]);
+}
+
+function render(){
+  const cur=idx[mode],s=steps()[cur];
+  el('panelA').classList.toggle('hidden',mode!=='A');
+  el('panelB').classList.toggle('hidden',mode!=='B');
+  el('leftTitle').textContent=mode==='A'?'🧠 가상 메모리 — 스택':'🧠 메모리 — setuid 인자 슬롯 & 체인';
+  if(mode==='A')renderA(s);else renderB(s);
+  el('phase').textContent=s.phase;
+  el('instr').textContent=s.instr;
+  el('note').innerHTML=s.note;
+  [...el('progress').children].forEach((d,i)=>d.className='dot'+(i===cur?' active':'')+(i<cur?' done':''));
+  el('prev').disabled=(cur===0);
+  el('next').disabled=(cur===steps().length-1);
+  el('stepcount').textContent=`단계 ${cur} / ${steps().length-1}`;
+}
+
+function switchMode(m){
+  if(m===mode)return;mode=m;
+  el('tabA').classList.toggle('active',m==='A');
+  el('tabB').classList.toggle('active',m==='B');
+  buildProgress();render();
+}
+
+el('tabA').onclick=()=>switchMode('A');
+el('tabB').onclick=()=>switchMode('B');
+el('next').onclick=()=>{if(idx[mode]<steps().length-1){idx[mode]++;render();}};
+el('prev').onclick=()=>{if(idx[mode]>0){idx[mode]--;render();}};
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key===' '){if(idx[mode]<steps().length-1){idx[mode]++;render();}}
+  if(e.key==='ArrowLeft'){if(idx[mode]>0){idx[mode]--;render();}}
+});
+
+buildStack();buildPanelB();buildProgress();render();
+</script>
+</body>
+</html>
